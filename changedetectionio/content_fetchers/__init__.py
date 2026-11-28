@@ -161,6 +161,13 @@ def resolve_content_fetcher(watch, datastore):
         # What it referenced doesn't exist, just use a default
         fetcher_obj = getattr(this_module, "html_requests")
 
+    # Keep the upstream CloakBrowser plugin untouched. Its built-in Request JS
+    # executes too early (before Browser Steps); wrap only these two backends so
+    # the same Watch field runs at the final extraction checkpoint instead.
+    if prefer_fetch_backend in ('html_cloakbrowser', 'html_cloakbrowser_shared'):
+        from changedetectionio.content_fetchers.cloak_request_js import with_late_request_js
+        fetcher_obj = with_late_request_js(fetcher_obj)
+
     # Browsers show a PDF in their built-in viewer, only some fetchers can get the original PDF out of it
     # @todo https://github.com/dgtlmoon/changedetection.io/issues/2019
     if getattr(watch, 'is_pdf', False) and not getattr(fetcher_obj, 'supports_pdf', False):

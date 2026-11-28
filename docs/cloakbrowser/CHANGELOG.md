@@ -216,3 +216,16 @@ For future source changes, append a new entry with date (if known), specific pat
 - Release session browser/context resources if initial connection raises.
 - Added a small source-contract regression test. Real Docker/Chromium acceptance
   and Telegram delivery were not performed in the patch authoring environment.
+
+## 2026-11-28 - Request JS input and late extraction checkpoint
+
+- Expose one shared Watch-level `Execute JavaScript before change detection`
+  field for WebDriver, CloakBrowser isolated and CloakBrowser Shared in the
+  Request tab (`changedetectionio/blueprint/ui/templates/edit.html`).
+- Wrap only the two CloakBrowser fetcher classes at resolution time, preserving
+  the pinned upstream plugin and the manager-owned persistent Shared Profile.
+  Their Request JS now executes after the initial wait and Browser Steps but
+  before the final extraction; WebDriver retains its previous behavior.
+- A script exception/20-second timeout fails the Watch check; the wrapper
+  restores its original in-memory settings after each run.
+- Added dependency-free ordering/visibility checks; live Docker checks not run.

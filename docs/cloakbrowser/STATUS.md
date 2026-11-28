@@ -79,3 +79,19 @@ as accepted until they have been exercised there. See `docs/watch-health/ARCHITE
 - Offline syntax and source-contract checks do not prove a working Docker session.
   Verify Start, Goto site, Execute JS, screenshot, normal scheduled checks, and
   session cleanup on the deployed CloakBrowser Shared service.
+
+## 2026-11-28 - Request JavaScript for both CloakBrowser backends
+
+- The Request tab now exposes the existing `webdriver_js_execute_code` textarea for
+  `html_cloakbrowser` (isolated) and `html_cloakbrowser_shared` as well as WebDriver.
+  This is the same stored Watch field, not a new setting or migration.
+- A local, cached Fetcher subclass (`content_fetchers/cloak_request_js.py`) delays
+  CloakBrowser Request JS until the browser-step checkpoint (after the initial
+  page wait and configured Browser Steps, before XPath/HTML extraction). The
+  upstream 0.1.1 implementation and the Shared BrowserManager/Profile remain
+  unchanged. An additional upstream wait follows the JS when Browser Steps run.
+- A failed or timed-out JS execution raises `PageUnloadable` rather than saving
+  an incomplete snapshot. The timeout is 20 seconds; scripts should be short.
+- Offline source and simulated async ordering checks are not Docker/browser
+  acceptance. Verify isolated and Shared Watch checks, JS + Browser Steps, CSS
+  extraction, error reporting and unchanged WebDriver behavior after deployment.

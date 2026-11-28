@@ -211,14 +211,19 @@
                             {% endif %}
                         </div>
                     </div>
+                </fieldset>
+                <!-- All Playwright-compatible CloakBrowser fetchers and WebDriver share
+                     the existing Watch-level custom JavaScript field. -->
+                <fieldset data-visible-for="fetch_backend=html_webdriver fetch_backend=html_cloakbrowser fetch_backend=html_cloakbrowser_shared" style="display: none;">
                     <div class="pure-control-group">
                         <a class="pure-button button-secondary button-xsmall show-advanced">{{ _('Show advanced options') }}</a>
                     </div>
-                    <div class="advanced-options"  style="display: none;">
+                    <div class="advanced-options" style="display: none;">
                         {{ render_field(form.webdriver_js_execute_code) }}
                         <div class="pure-form-message-inline">
-                            {{ _('Run this code before performing change detection, handy for filling in fields and other actions') }} <a
-                                href="https://github.com/dgtlmoon/changedetection.io/wiki/Run-JavaScript-before-change-detection">{{ _('More help and examples here') }}</a>
+                            {{ _('Run this code before performing change detection, handy for filling in fields and other actions') }}
+                            <a href="https://github.com/dgtlmoon/changedetection.io/wiki/Run-JavaScript-before-change-detection">{{ _('More help and examples here') }}</a>
+                            {{ _('For CloakBrowser, this runs after Browser Steps and before content extraction.') }}
                         </div>
                     </div>
                 </fieldset>
