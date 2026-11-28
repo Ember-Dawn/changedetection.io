@@ -27,10 +27,18 @@
       ]
     },
     "currency": {
+      "literal": "USD"
+    },
+    "title": {
       "selectors": [
         {
           "type": "css",
-          "value": "[data-testid='price-wrap'] [itemprop='priceCurrency']",
+          "value": "h1#main-title",
+          "extract": "text"
+        },
+        {
+          "type": "css",
+          "value": "h1[itemprop='name']",
           "extract": "text"
         }
       ]
@@ -43,8 +51,8 @@
           "value": "//label[@data-testid='shipping-tile']//*[@data-seo-id and contains(@data-seo-id,'intent')][contains(.,'Arrives') or contains(.,'As soon as')]"
         },
         "guard": {
-          "type": "xpath",
-          "value": "//label[@data-testid='shipping-tile']//*[@data-seo-id and contains(@data-seo-id,'intent')][contains(.,'Arrives') or contains(.,'As soon as') or contains(.,'Not available') or contains(.,'Out of stock')]"
+          "type": "css",
+          "value": "h1#main-title"
         }
       }
     },
@@ -56,8 +64,8 @@
           "value": "//label[@data-testid='pickup-tile']//*[@data-seo-id and contains(@data-seo-id,'intent')][contains(.,'As soon as') or contains(.,'Ready')]"
         },
         "guard": {
-          "type": "xpath",
-          "value": "//label[@data-testid='pickup-tile']//*[@data-seo-id and contains(@data-seo-id,'intent')][contains(.,'As soon as') or contains(.,'Ready') or contains(.,'Not available') or contains(.,'Out of stock')]"
+          "type": "css",
+          "value": "h1#main-title"
         }
       }
     },
@@ -75,20 +83,6 @@
           }
         ]
       }
-    },
-    "title": {
-      "selectors": [
-        {
-          "type": "css",
-          "value": "h1#main-title",
-          "extract": "text"
-        },
-        {
-          "type": "css",
-          "value": "h1[itemprop='name']",
-          "extract": "text"
-        }
-      ]
     }
   }
 }
