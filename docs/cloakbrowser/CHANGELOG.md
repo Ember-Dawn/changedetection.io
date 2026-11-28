@@ -206,3 +206,13 @@ For future source changes, append a new entry with date (if known), specific pat
 - Added offline responsive stylesheet and Health notification contract checks.
   No change to the original bulk Watch modal, Socket.IO handlers or clearing
   behavior; Docker/browser/Telegram acceptance remains with the operator.
+
+## 2026-11-28 - Browser Steps Start button and Shared fetcher
+
+- Load Browser Steps front-end based on resolved fetcher capabilities, rather
+  than the unrelated `PLAYWRIGHT_DRIVER_URL` environment variable.
+- Safeguard pre-screenshot Canvas initialization; show actionable start/action
+  failures and restore Start after errors; prevent duplicate Start requests.
+- Release session browser/context resources if initial connection raises.
+- Added a small source-contract regression test. Real Docker/Chromium acceptance
+  and Telegram delivery were not performed in the patch authoring environment.

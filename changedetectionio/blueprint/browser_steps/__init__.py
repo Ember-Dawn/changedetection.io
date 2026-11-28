@@ -305,16 +305,21 @@ def construct_blueprint(datastore: ChangeDetectionStore):
 
         browsersteps_start_session['browser'] = browser
         browsersteps_start_session['playwright_context'] = playwright_context
-
-        browserstepper = browser_steps.browsersteps_live_ui(
-            playwright_browser=browser,
-            proxy=proxy,
-            start_url=watch.link,
-            headers=watch.get('headers')
-        )
-        await browserstepper.connect(proxy=proxy)
-        browsersteps_start_session['browserstepper'] = browserstepper
         browsersteps_start_session['shared'] = fetcher_name == 'html_cloakbrowser_shared'
+
+        try:
+            browserstepper = browser_steps.browsersteps_live_ui(
+                playwright_browser=browser,
+                proxy=proxy,
+                start_url=watch.link,
+                headers=watch.get('headers')
+            )
+            # Register before connect: a partially created context/page must be closed.
+            browsersteps_start_session['browserstepper'] = browserstepper
+            await browserstepper.connect(proxy=proxy)
+        except BaseException:
+            await _close_session_resources(browsersteps_start_session, label=' after failed start')
+            raise
 
         return browsersteps_start_session
 

@@ -8,6 +8,7 @@ $(document).ready(function () {
     var current_selected_i;
     var state_clicked = false;
     var c;
+    var starting = false;
 
     // redline highlight context
     var ctx;
@@ -18,9 +19,13 @@ $(document).ready(function () {
     });
     // Should always be disabled
 
+    // The start endpoint can borrow a browser; ignore repeated clicks while pending.
     $('#browsersteps-click-start').click(function () {
-        $("#browsersteps-click-start").fadeOut();
-        $("#browsersteps-selector-wrapper .spinner").fadeIn();
+        if (starting) return;
+        starting = true;
+        clear_browsersteps_error();
+        $("#browsersteps-click-start").hide();
+        $("#browsersteps-selector-wrapper .spinner").show();
         start();
     });
 
@@ -34,15 +39,33 @@ $(document).ready(function () {
         }
     });
 
+    function clear_browsersteps_error() {
+        $('#browsersteps-error').remove();
+    }
+
+    function show_browsersteps_error(message) {
+        // Only text nodes: responseText can include arbitrary remote/browser errors.
+        var error = $('#browsersteps-error');
+        if (!error.length) {
+            error = $('<div>', {id: 'browsersteps-error', role: 'alert'})
+                .css({'color': '#b91c1c', 'background': '#fff1f2',
+                      'padding': '10px', 'margin': '8px 0', 'border-radius': '4px'});
+            $('#browsersteps-selector-wrapper').after(error);
+        }
+        error.text(message);
+    }
+
     function reset() {
+        starting = false;
         xpath_data = false;
         $('#browsersteps-img').removeAttr('src');
         $("#browsersteps-click-start").show();
         $("#browsersteps-selector-wrapper .spinner").hide();
+        $("#loading-status-text").hide();
         browser_interface_seconds_remaining = 0;
         browsersteps_session_id = false;
         apply_buttons_disabled = false;
-        ctx.clearRect(0, 0, c.width, c.height);
+        if (ctx && c) ctx.clearRect(0, 0, c.width, c.height);
     }
 
     // Show seconds remaining until the browser interface needs to restart the session
@@ -56,6 +79,8 @@ $(document).ready(function () {
 
 
     function set_scale() {
+        if (!ctx || !c || !xpath_data || !xpath_data.browser_width ||
+            !$('#browsersteps-img')[0]?.naturalHeight) return;
 
         // some things to check if the scaling doesnt work
         // - that the widths/sizes really are about the actual screen size cat elements.json |grep -o width......|sort|uniq
@@ -77,6 +102,8 @@ $(document).ready(function () {
 
     // bootstrap it, this will trigger everything else
     $('#browsersteps-img').bind('load', function () {
+        starting = false;
+        clear_browsersteps_error();
         $('body').addClass('full-width');
         console.log(`Loaded background ${this.naturalWidth}px` );
         // For the UI width of the whole edit area
@@ -247,19 +274,7 @@ $(document).ready(function () {
         return $.ajax({
             method: "POST",
             url: url,
-            data: data,
-            statusCode: {
-                400: function () {
-                    alert(i18nT('reloadProblem', "There was a problem processing the request, please reload the page."));
-                    $("#loading-status-text").hide();
-                    $('#browser-steps-ui .loader .spinner').fadeOut();
-                },
-                401: function (data) {
-                    alert(data.responseText);
-                    $("#loading-status-text").hide();
-                    $('#browser-steps-ui .loader .spinner').fadeOut();
-                }
-            }
+            data: data
         }).done(function (data) {
             xpath_data = data.xpath_data;
             $('#browsersteps-img').attr('src', data.screenshot);
@@ -269,12 +284,19 @@ $(document).ready(function () {
             $('ul#browser_steps li .control .apply').css('opacity', 1);
             $("#loading-status-text").hide();
         }).fail(function (data) {
-            console.log(data);
-            if (data.responseText && data.responseText.includes("Browser session expired")) {
+            console.error('Browser Steps action failed', data);
+            var message = data.responseText || data.statusText || 'Unknown browser step error';
+            show_browsersteps_error('Browser Steps action failed: ' + message);
+            if (message.includes('Browser session expired') || !$('#browsersteps-img')[0]?.naturalWidth) {
                 disable_browsersteps_ui();
+                $("#browsersteps-click-start").show();
+                browsersteps_session_id = false;
             }
+            starting = false;
             apply_buttons_disabled = false;
             $("#loading-status-text").hide();
+            $('#browser-steps-ui .loader .spinner').hide();
+            $("#browsersteps-selector-wrapper .spinner").hide();
             $('ul#browser_steps li .control .apply').css('opacity', 1);
             $("#browsersteps-img").css('opacity', 1);
         });
@@ -287,17 +309,7 @@ $(document).ready(function () {
         // Request a new session
         $.ajax({
             type: "POST",
-            url: browser_steps_start_url,
-            statusCode: {
-                400: function () {
-                    // More than likely the CSRF token was lost when the server restarted
-                    alert(i18nT('reloadProblem', "There was a problem processing the request, please reload the page."));
-                },
-                401: function (err) {
-                    // This will be a custom error
-                    alert(err.responseText);
-                }
-            }
+            url: browser_steps_start_url
         }).done(function (data) {
             $("#loading-status-text").fadeIn();
             browsersteps_session_id = data.browsersteps_session_id;
@@ -308,8 +320,14 @@ $(document).ready(function () {
             );
 
         }).fail(function (data) {
-            console.log(data);
-            alert(i18nT('serverCommError', 'There was an error communicating with the server.'));
+            console.error('Browser Steps session start failed', data);
+            show_browsersteps_error('Unable to start Browser Steps: ' +
+                (data.responseText || data.statusText || 'Server communication error'));
+            starting = false;
+            browsersteps_session_id = false;
+            $("#loading-status-text").hide();
+            $("#browsersteps-selector-wrapper .spinner").hide();
+            $("#browsersteps-click-start").show();
         });
 
     }

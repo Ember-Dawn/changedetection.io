@@ -64,3 +64,18 @@ as accepted until they have been exercised there. See `docs/watch-health/ARCHITE
 - Offline syntax and mock/contract tests do not prove actual Docker, Telegram,
   multi-destination Apprise delivery, or Android/Via acceptance. Check the
   accompanying CHANGELOG for exact test commands and results.
+
+## 2026-11-28 - Browser Steps UI startup compatibility
+
+- The Watch edit page now loads `browser-steps.js` whenever its resolved fetcher
+  advertises `supports_browser_steps`, including CloakBrowser Shared; the old
+  `PLAYWRIGHT_DRIVER_URL` flag no longer gates this asset.
+- The browser-step editor guards Canvas reset/resize before the first screenshot,
+  blocks duplicate Start clicks, and displays session/action errors inline with
+  retry controls restored after failure.
+- A failed browser-step session connection now releases the acquired Browser Lease
+  and any partially opened context/page. The Shared BrowserManager still exclusively
+  owns the persistent Profile; this is not a browser/Profile shutdown.
+- Offline syntax and source-contract checks do not prove a working Docker session.
+  Verify Start, Goto site, Execute JS, screenshot, normal scheduled checks, and
+  session cleanup on the deployed CloakBrowser Shared service.
