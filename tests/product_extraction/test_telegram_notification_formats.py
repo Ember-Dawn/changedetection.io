@@ -41,6 +41,21 @@ class TelegramFormatsTest(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 fmt.validate_rich_message(value)
 
+    def test_rich_table_validation_and_nonempty_delivery_body(self):
+        table = {'blocks': [{'type': 'table', 'is_bordered': True, 'cells': [
+            [{'text': '类别', 'is_header': True}, {'text': '表 A', 'align': 'center'}],
+            [{'text': 'EB-1'}, {'text': '2023-08-01\n无变化'}],
+        ]}]}
+        self.assertEqual(fmt.validate_rich_message(json.dumps(table)), table)
+        for cells in ([], [['invalid']], [[{'text': 'x', 'align': 'middle'}]],
+                      [[{'text': 'x'}] * 21]):
+            with self.subTest(cells=cells), self.assertRaises(ValueError):
+                fmt.validate_rich_message(json.dumps({'blocks': [{'type': 'table', 'cells': cells}]}))
+        sender = (ROOT / 'changedetectionio/notification/handler.py').read_text(encoding='utf8')
+        self.assertIn("body='Rich message'", sender)
+        self.assertNotIn("per_target.notify(title=n_title, body=''", sender)
+        self.assertIn('os.unlink(template_path)', sender)
+
     def test_rich_product_preset_has_short_link_and_no_test_heading(self):
         import ast
         from jinja2 import Environment

@@ -37,6 +37,22 @@ def validate_rich_message(raw):
         for block in blocks:
             if not isinstance(block, dict) or not isinstance(block.get('type'), str) or not block['type']:
                 raise ValueError('Each Rich Message block requires a type')
+            if block['type'] == 'table':
+                rows = block.get('cells')
+                if not isinstance(rows, list) or not rows:
+                    raise ValueError('Rich Message table requires non-empty cells rows')
+                if len(rows) > 500:
+                    raise ValueError('Rich Message table exceeds row limit')
+                for row in rows:
+                    if not isinstance(row, list) or not 1 <= len(row) <= 20:
+                        raise ValueError('Rich Message table rows must contain 1-20 cells')
+                    if any(not isinstance(cell, dict) for cell in row):
+                        raise ValueError('Rich Message table cells must be objects')
+                    for cell in row:
+                        if 'align' in cell and cell['align'] not in ('left', 'center', 'right'):
+                            raise ValueError('Invalid Rich Message table cell alignment')
+                        if 'valign' in cell and cell['valign'] not in ('top', 'middle', 'bottom'):
+                            raise ValueError('Invalid Rich Message table cell vertical alignment')
             if 'blocks' in block:
                 if not isinstance(block['blocks'], list):
                     raise ValueError('Nested Rich Message blocks must be an array')

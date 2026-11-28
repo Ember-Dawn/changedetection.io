@@ -116,6 +116,32 @@ function notificationPreviewRich(parent, raw) {
                 notificationPreviewAppendText(heading, block.summary || 'Details');
                 node.appendChild(heading);
                 blocks(block.blocks || [], node, depth + 1);
+            } else if (block.type === 'table') {
+                if (!Array.isArray(block.cells) || !block.cells.length || block.cells.length > 500) {
+                    throw new Error('Invalid Rich table rows.');
+                }
+                node = document.createElement('table');
+                block.cells.forEach(function(row) {
+                    if (!Array.isArray(row) || !row.length || row.length > 20) {
+                        throw new Error('Invalid Rich table cells.');
+                    }
+                    var tr = document.createElement('tr');
+                    row.forEach(function(cell) {
+                        if (!cell || typeof cell !== 'object') throw new Error('Invalid Rich table cell.');
+                        var td = document.createElement(cell.is_header ? 'th' : 'td');
+                        if (cell.align === 'center' || cell.align === 'left' || cell.align === 'right') {
+                            td.style.textAlign = cell.align;
+                        }
+                        if (cell.valign === 'top' || cell.valign === 'middle' || cell.valign === 'bottom') {
+                            td.style.verticalAlign = cell.valign;
+                        }
+                        if (Number.isInteger(cell.colspan) && cell.colspan > 1 && cell.colspan <= 20) td.colSpan = cell.colspan;
+                        if (Number.isInteger(cell.rowspan) && cell.rowspan > 1 && cell.rowspan <= 500) td.rowSpan = cell.rowspan;
+                        addText(td, cell.text || '');
+                        tr.appendChild(td);
+                    });
+                    node.appendChild(tr);
+                });
             } else if (block.type === 'heading' || block.type === 'paragraph') {
                 node = document.createElement(block.type === 'heading' ? 'strong' : 'div');
                 addText(node, block.text);

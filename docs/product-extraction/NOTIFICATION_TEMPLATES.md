@@ -65,6 +65,8 @@ This supports price-only (hide stock), stock-only (hide price), percentage-based
 
 `💰`, `✅`, `❌`, `🎯`, `🔔` and `📊` are ordinary Unicode emoji, not Rich-only icons. Rich `details` and HTML expandable blockquotes are Telegram-specific; client spacing, heading size and fold controls are not freely CSS-customizable. Rich product title has **no shopping-cart emoji** or separate `View product` row. The stock state has no extra 📦 icon.
 
+Telegram Rich also accepts a native `table` block with a `cells` array of rows, each containing cell objects such as `{"text": "EB-1"}`. The editor preview draws a simple table using safe DOM nodes, but does not reproduce all Telegram styling (borders/striping/compact mode); the Telegram API validates the final schema. Apprise must receive a non-empty `notify()` body even when a Rich template is used; the placeholder body is not added to the visible Rich JSON blocks. If a Rich send fails, check Notification debug logs for Apprise preflight errors versus Telegram API rejection. Avoid sharing debug logs with live bot tokens or chat identifiers.
+
 Telegram-specific formats (`telegram_html`, `telegram_markdownv2`, `telegram_rich`) require a `tgram://` destination. Rich JSON is validated, sent through Apprise's private temporary `template` file, and cleaned up after sending; it is not transmitted as literal JSON text. Real Telegram client behavior must be verified with a test send.
 
 ## Preview, tests, maintenance

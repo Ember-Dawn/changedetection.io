@@ -457,7 +457,11 @@ def process_notification(n_object: NotificationContextData, datastore):
                     per_target = apprise.Apprise(debug=True, asset=apprise_asset)
                     if not per_target.add(rich_url):
                         raise ValueError('Invalid Telegram Rich Message notification destination')
-                    delivered = per_target.notify(title=n_title, body='',
+                    # Apprise rejects notifications without a title or body before it
+                    # reads the Rich template. The template defines the visible
+                    # Telegram message; this non-empty body is only the app_body
+                    # substitution value and is not appended to the Rich blocks.
+                    delivered = per_target.notify(title=n_title, body='Rich message',
                                                   body_format=NotifyFormat.TEXT.value,
                                                   attach=n_object.get('screenshot', None))
                     if delivered is False:
