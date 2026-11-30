@@ -3,6 +3,9 @@
   "id": "walmart-products",
   "name": "Walmart Products",
   "enabled": true,
+  "page": {
+    "extra_wait_seconds": 3
+  },
   "match": {
     "domains": [
       "walmart.com"
@@ -18,11 +21,6 @@
           "type": "css",
           "value": "[data-seo-id='hero-price']",
           "extract": "text"
-        },
-        {
-          "type": "css",
-          "value": "[data-testid='price-wrap'] [itemprop='price']",
-          "extract": "text"
         }
       ]
     },
@@ -35,54 +33,8 @@
           "type": "css",
           "value": "h1#main-title",
           "extract": "text"
-        },
-        {
-          "type": "css",
-          "value": "h1[itemprop='name']",
-          "extract": "text"
         }
       ]
-    },
-    "shipping": {
-      "condition": {
-        "op": "exists",
-        "selector": {
-          "type": "xpath",
-          "value": "//label[@data-testid='shipping-tile']//*[@data-seo-id and contains(@data-seo-id,'intent')][contains(.,'Arrives') or contains(.,'As soon as')]"
-        },
-        "guard": {
-          "type": "css",
-          "value": "h1#main-title"
-        }
-      }
-    },
-    "pickup": {
-      "condition": {
-        "op": "exists",
-        "selector": {
-          "type": "xpath",
-          "value": "//label[@data-testid='pickup-tile']//*[@data-seo-id and contains(@data-seo-id,'intent')][contains(.,'As soon as') or contains(.,'Ready')]"
-        },
-        "guard": {
-          "type": "css",
-          "value": "h1#main-title"
-        }
-      }
-    },
-    "in_stock": {
-      "condition": {
-        "op": "any",
-        "items": [
-          {
-            "op": "ref",
-            "field": "shipping"
-          },
-          {
-            "op": "ref",
-            "field": "pickup"
-          }
-        ]
-      }
     }
   }
 }
