@@ -5,6 +5,7 @@ This does not solve CAPTCHA or bypass website security checks.
 import asyncio
 import html
 import re
+from urllib.parse import urlsplit
 from loguru import logger
 
 
@@ -52,6 +53,18 @@ def challenge_kind(text, *, url='', title=''):
     ))
     if scholar_url and localized_gate and any(s in combined for s in ('recaptcha', '人机', '机器人')):
         return 'Google verification'
+
+    # Walmart's "Robot or human?" / "PRESS & HOLD" is a verification
+    # interstitial, not a product page with missing stock or price.
+    host = urlsplit(url).hostname or ''
+    walmart_host = host == 'walmart.com' or host.endswith('.walmart.com')
+    walmart_prompt = 'robot or human?' in combined
+    walmart_action = any(s in combined for s in (
+        'press & hold', 'press and hold',
+        'activate and hold the button',
+    ))
+    if walmart_host and walmart_prompt and walmart_action:
+        return 'Walmart verification'
     return None
 
 
