@@ -44,6 +44,7 @@
     <div class="manual-mode-tabs" role="tablist" aria-label="操作模式">
       <button id="manual-mode-capture" class="manual-mode-tab" type="button" role="tab" aria-selected="true" aria-controls="manual-capture-panel" tabindex="0"><i data-feather="image"></i> 截图操控</button>
       <button id="manual-mode-live" class="manual-mode-tab" type="button" role="tab" aria-selected="false" aria-controls="manual-live-panel" tabindex="-1"><i data-feather="monitor"></i> 实时浏览器</button>
+      <button id="manual-mode-native" class="manual-mode-tab" type="button" role="tab" aria-selected="false" aria-controls="manual-live-panel" tabindex="-1"><i data-feather="compass"></i> 原生浏览器</button>
     </div>
     <div class="manual-live-heading">
       <span id="manual-live-status" role="status" aria-live="polite">Headless · 正常监控</span>
@@ -157,6 +158,6 @@ window.manualBrowserConfig = {{ {'api': url_for('manual_browser.index'), 'csrf':
 {% for script in ['manual-core.js', 'manual-transport.js', 'manual-stream.js', 'manual-layout.js', 'manual-input.js', 'manual-browser.js'] %}
 <script defer src="{{ url_for('manual_browser.static', filename=script, v=11) }}"></script>
 {% endfor %}
-<script defer src="{{ url_for('manual_browser.static', filename='manual-live.js', v=14) }}"></script>
+<script defer src="{{ url_for('manual_browser.static', filename='manual-live.js', v=15) }}"></script>
 <script defer src="{{ url_for('static', filename='js/custom-select.js') }}"></script>
 {% endblock %}

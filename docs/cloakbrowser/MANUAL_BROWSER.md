@@ -155,6 +155,8 @@ The noVNC RFB relay endpoint `/manual-browser/live/ws` must be registered as a W
 
 Browsers now presents **截图操控** and **实时浏览器** as compact tabs in a single mode bar. A tab click selects a view but does not switch Chromium between Headless and Headed; only **启动实时浏览器** (with confirmation) and **结束并恢复监控** change the running mode. The screenshot-control tab is unavailable while Live Browser is active or transitioning, preventing nonfunctional Headless controls from appearing. After restore, normal screenshot control is available again.
 
+The **Browsers** page now presents **截图操控**, **实时浏览器**, and **原生浏览器** as compact tabs in a single mode bar. **原生浏览器** reuses the same Xvfb + x11vnc + noVNC maintenance gate and single `ProfileLock` without modifying **实时浏览器**, but suspends `BrowserManager`'s Playwright Context and launches a Playwright-free native `chromium` process (with optional `/dev/dri` GPU passthrough in Docker Compose) against the same `/browser-profile`. Exiting terminates the native process before restoring Headless CloakBrowser and Watch admission.
+
 The embedded noVNC desktop no longer has an enclosing pale bordered card. Its containing box follows the Xvfb 1366×900 aspect ratio rather than an unrelated `vh` height; noVNC continues to scale without cropping its RFB coordinates. The former bottom black strip was traced to the potential mismatch between Chromium's X11 window and the Xvfb screen; the V8 `xdotool` window fit has now eliminated it in the user's Docker test. Do not replace coordinate-preserving sizing with CSS cropping. The full-size **新窗口打开** option remains available.
 
 ### Headed desktop bottom black strip (2026-11-05)

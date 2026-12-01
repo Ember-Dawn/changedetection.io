@@ -72,4 +72,4 @@ class ManualBrowserV7ModeLayoutTests(unittest.TestCase):
         self.assertIn('aspect-ratio:1366 / 900', css)
         self.assertNotIn('height:min(76vh,850px)', css)
         self.assertIn('captureTab.disabled = !idle', js)
-        self.assertIn("if (!idle && selectedMode !== 'live')", js)
+        self.assertIn("if (!idle && selectedMode !== activeMode)", js)

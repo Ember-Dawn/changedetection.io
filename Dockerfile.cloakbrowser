@@ -116,6 +116,7 @@ LABEL org.opencontainers.image.vendor="changedetection.io"
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libxslt1.1 \
+    chromium \
     xvfb \
     x11vnc \
     xdotool \

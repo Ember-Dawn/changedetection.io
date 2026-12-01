@@ -115,8 +115,14 @@ def construct_blueprint(datastore, update_q, queuedWatchMetaData):
     @_requires_operator
     def live_start():
         from changedetection_cloak_shared.live_browser import live_browser, LiveBrowserError
+        payload = request.get_json(silent=True) or {}
+        if not isinstance(payload, dict):
+            abort(400, description='Expected JSON object')
+        mode = payload.get('mode', 'live')
+        if mode not in ('live', 'native'):
+            abort(400, description='Unsupported live browser mode')
         try:
-            return jsonify(live_browser.start(_controller_id()))
+            return jsonify(live_browser.start(_controller_id(), mode=mode))
         except LiveBrowserError as exc:
             return jsonify({'error': str(exc), **live_browser.status(_controller_id())}), 409
 

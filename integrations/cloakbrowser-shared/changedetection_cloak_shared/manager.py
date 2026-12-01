@@ -626,6 +626,40 @@ class BrowserManager:
     def switch_live_mode(self, headed):
         return self.call_sync(self._switch_live_mode(headed), timeout=115, maintenance=True)
 
+    async def _suspend_for_external_browser(self):
+        """Close the Playwright Context while keeping ProfileLock held for an external native browser."""
+        async with self._launch_lock:
+            others = [t for t in (self._active_tasks | self._preview_tasks)
+                      if t is not asyncio.current_task() and not t.done()]
+            if others:
+                raise RuntimeError('Browser still has active operations')
+            if self._context is not None:
+                await self._discard_context()
+            self._state = BrowserState.STOPPED
+            self._live_mode = False
+            profile = os.path.realpath(os.getenv('CLOAKBROWSER_PROFILE_DIR', '/browser-profile'))
+            os.makedirs(profile, exist_ok=True)
+            if self._profile_lock is None:
+                lock = ProfileLock(profile)
+                lock.acquire()
+                self._profile_lock = lock
+
+    def suspend_for_external_browser(self):
+        return self.call_sync(self._suspend_for_external_browser(), timeout=115, maintenance=True)
+
+    async def _resume_from_external_browser(self):
+        """Restore the Headless CloakBrowser Context after the external native browser has exited."""
+        async with self._launch_lock:
+            others = [t for t in (self._active_tasks | self._preview_tasks)
+                      if t is not asyncio.current_task() and not t.done()]
+            if others:
+                raise RuntimeError('Browser still has active operations')
+            self._live_mode = False
+        await self._ensure_context()
+
+    def resume_from_external_browser(self):
+        return self.call_sync(self._resume_from_external_browser(), timeout=115, maintenance=True)
+
     def stop(self):
         """Stop admission, drain jobs, then flush the persistent Profile."""
         with self._lock:

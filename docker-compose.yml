@@ -10,6 +10,10 @@ services:
     init: true
     shm_size: "1gb"
     stop_grace_period: 70s
+    # Pass through host DRM GPU device for hardware-accelerated native browser rendering.
+    # Comment out on headless hosts without /dev/dri.
+    devices:
+      - /dev/dri:/dev/dri
     ports:
       - "${CHANGEDETECTION_PORT:-9901}:5000"
     environment:
