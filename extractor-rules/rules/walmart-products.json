@@ -3,9 +3,6 @@
   "id": "walmart-products",
   "name": "Walmart Products",
   "enabled": true,
-  "page": {
-    "extra_wait_seconds": 3
-  },
   "match": {
     "domains": [
       "walmart.com"
@@ -14,12 +11,34 @@
       "/ip/*"
     ]
   },
+  "page": {
+    "extra_wait_seconds": 3
+  },
   "fields": {
+    "title": {
+      "selectors": [
+        {
+          "type": "css",
+          "value": "h1#main-title",
+          "extract": "text"
+        },
+        {
+          "type": "css",
+          "value": "h1[itemprop='name']",
+          "extract": "text"
+        }
+      ]
+    },
     "price": {
       "selectors": [
         {
           "type": "css",
           "value": "[data-seo-id='hero-price']",
+          "extract": "text"
+        },
+        {
+          "type": "css",
+          "value": "[data-testid='price-wrap'] [itemprop='price']",
           "extract": "text"
         }
       ]
@@ -27,14 +46,46 @@
     "currency": {
       "literal": "USD"
     },
-    "title": {
-      "selectors": [
-        {
+    "shipping": {
+      "condition": {
+        "op": "exists",
+        "guard": {
           "type": "css",
-          "value": "h1#main-title",
-          "extract": "text"
+          "value": "h1#main-title"
+        },
+        "selector": {
+          "type": "xpath",
+          "value": "//*[@data-seo-id='fulfillment-shipping-intent'][contains(.,'Arrives') or contains(.,'As soon as')]"
         }
-      ]
+      }
+    },
+    "pickup": {
+      "condition": {
+        "op": "exists",
+        "guard": {
+          "type": "css",
+          "value": "h1#main-title"
+        },
+        "selector": {
+          "type": "xpath",
+          "value": "//*[@data-seo-id='fulfillment-Pickup-intent'][contains(.,'As soon as') or contains(.,'Ready')]"
+        }
+      }
+    },
+    "in_stock": {
+      "condition": {
+        "op": "any",
+        "items": [
+          {
+            "op": "ref",
+            "field": "shipping"
+          },
+          {
+            "op": "ref",
+            "field": "pickup"
+          }
+        ]
+      }
     }
   }
 }
