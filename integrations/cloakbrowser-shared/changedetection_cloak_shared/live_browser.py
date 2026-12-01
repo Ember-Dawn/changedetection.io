@@ -5,6 +5,7 @@ its only remote entry is the authenticated /manual-browser/live/ws route.
 """
 import os
 import shutil
+import signal
 import socket
 import subprocess
 import threading
@@ -29,6 +30,7 @@ class LiveBrowserController:
         self._xvfb = None
         self._vnc = None
         self._native_proc = None
+        self._prev_display = None
         self._display = os.getenv('CLOAKBROWSER_LIVE_DISPLAY', ':98')
         self._port = int(os.getenv('CLOAKBROWSER_LIVE_VNC_PORT', '5998'))
 
@@ -70,6 +72,11 @@ class LiveBrowserController:
                     proc.kill()
                     proc.wait(timeout=5)
             setattr(self, name, None)
+        if self._prev_display is None:
+            os.environ.pop('DISPLAY', None)
+        else:
+            os.environ['DISPLAY'] = self._prev_display
+        self._prev_display = None
 
     def _start_desktop(self):
         for name in ('Xvfb', 'x11vnc'):
@@ -77,6 +84,7 @@ class LiveBrowserController:
                 raise LiveBrowserError(f'{name} not installed in Docker image')
         # One DISPLAY in this single-process app. Reserve the VNC loopback port;
         # x11vnc binds it only locally and is never published in Compose.
+        self._prev_display = os.environ.get('DISPLAY')
         self._xvfb = subprocess.Popen(['Xvfb', self._display, '-screen', '0',
                                        '1366x900x24', '-nolisten', 'tcp'],
                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -134,7 +142,11 @@ class LiveBrowserController:
         env = os.environ.copy()
         env['DISPLAY'] = self._display
         self._native_proc = subprocess.Popen(
-            cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+            cmd,
+            env=env,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
         )
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline:
@@ -150,13 +162,33 @@ class LiveBrowserController:
         proc = self._native_proc
         if proc is None:
             return
+        # Terminate the entire process group so Chromium child processes
+        # (renderer/zygote/crashpad) cannot linger and hold Profile locks.
+        use_pg = hasattr(os, 'killpg') and os.name != 'nt'
         if proc.poll() is None:
-            proc.terminate()
+            if use_pg:
+                try:
+                    os.killpg(proc.pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+            else:
+                proc.terminate()
             try:
                 proc.wait(timeout=10)
             except subprocess.TimeoutExpired:
-                proc.kill()
+                if use_pg:
+                    try:
+                        os.killpg(proc.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                else:
+                    proc.kill()
                 proc.wait(timeout=5)
+        elif use_pg:
+            try:
+                os.killpg(proc.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
         self._native_proc = None
 
     def start(self, owner, mode='live'):
