@@ -17,6 +17,7 @@ Because changedetection has a shared-password single-user identity, hiding manag
 ## Security and practical notes
 
 - Keep the WebUI behind Tailscale or an authenticated HTTPS gateway. Telegram URL carries Watch UUID only and is **not** an access token.
+- Set Global Settings > Notifications > Base URL (or `BASE_URL`) to the externally reachable WebUI origin, including any reverse-proxy path prefix. Quick Verify notification links are rendered from this value; if unset, changedetection.io substitutes a human-readable placeholder that is not a valid Telegram link.
 - The public/base URL must be reachable from the phone; Telegram's built-in WebView and the system browser may have independent login cookies.
 - Mobile touch input and session persistence across lock/unlock require device-specific acceptance testing. Browser autoplay/background restrictions may suspend frame polling; the server session persists until its idle timeout.
 - This lightweight viewer polls JPEG through the existing authenticated HTTP API and may be less fluid than the desktop WebSocket viewer. It does not spoof completion of complex challenges.

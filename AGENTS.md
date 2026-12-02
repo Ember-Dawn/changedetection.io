@@ -45,6 +45,12 @@ This repository is a modified changedetection.io deployment. **Read this file fi
 - Never commit or include in an AI ZIP: `.env`, license keys, `datastore/`, `browser-profile/`, `cloakbrowser-home/`, `backups/`, cookies, auth tokens or private logs.
 - When handing off incremental changes to this user, deliver one ZIP with complete new/modified files at their repository-relative paths below `payload/`. For deletions/renames, include `__delete__.txt` at ZIP root. No backup ZIP is needed.
 - Update the current relevant documentation and `CHANGELOG.md` whenever behavior changes; avoid adding a new round-specific document for every patch.
+- If a source change requires rebuilding/recreating the Docker container, state that explicitly and put the exact deployment commands at the end of the response, using the operator's path:
+  ```sh
+  cd ~/app/changedetection.io
+  docker compose build
+  docker compose up -d --force-recreate
+  ```
 
 ## Current vs planned
 
