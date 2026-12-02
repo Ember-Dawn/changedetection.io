@@ -5,12 +5,16 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <title>快捷验证 · {{ watch_title }}</title>
-<link rel="stylesheet" href="{{ url_for('quick_verify.static', filename='quick-verify.css', v=5) }}">
+<link rel="stylesheet" href="{{ url_for('quick_verify.static', filename='quick-verify.css', v=6) }}">
 </head>
 <body>
 <main class="qv-shell">
 <header class="qv-header"><div><div class="qv-eyebrow">QUICK VERIFY</div><h1>人机验证</h1></div><span class="qv-status" id="qv-connection">准备连接</span></header>
-{% if test_mode %}<div class="qv-test-banner" role="status">测试模式 · 不会触发监控重新检查或恢复通知</div>{% endif %}
+{% if test_mode %}<div class="qv-test-banner" role="status">测试模式 · 不会触发监控重新检查或恢复通知</div>
+<section class="qv-test-notification" aria-label="测试 Telegram 通知">
+ <button type="button" id="qv-test-notification">发送测试 Telegram 通知</button>
+ <span id="qv-test-notification-status" aria-live="polite"></span>
+</section>{% endif %}
 <div class="qv-title" title="{{ watch_title }}">{{ watch_title }}</div>
 <p class="qv-message" id="qv-message" aria-live="polite"></p>
 <section class="qv-occupied" id="qv-occupied" hidden>
@@ -41,7 +45,7 @@
 <p class="qv-note">{{ "测试模式仅允许结束会话，不会改变监控健康状态。" if test_mode else "退出不会将验证码标记为已解除；只有重新检查成功后才确认恢复。" }}</p>
 <button id="qv-connect" type="button" hidden>重新连接</button>
 </main>
-<script>window.quickVerifyConfig = {{ {'api': url_for('manual_browser.index'), 'csrf': csrf_token(), 'watchUuid':watch_uuid, 'needsAttention':needs_attention, 'testMode':test_mode, 'fixedViewport':fixed_viewport} | tojson }};</script>
+<script>window.quickVerifyConfig = {{ {'api': url_for('manual_browser.index'), 'testNotificationApi': url_for('quick_verify.test_notification', watch_uuid=watch_uuid, test=1), 'csrf': csrf_token(), 'watchUuid':watch_uuid, 'needsAttention':needs_attention, 'testMode':test_mode, 'fixedViewport':fixed_viewport} | tojson }};</script>
 <script src="{{ url_for('manual_browser.static', filename='manual-core.js', v=12) }}"></script>
-<script defer src="{{ url_for('quick_verify.static', filename='quick-verify.js', v=5) }}"></script>
+<script defer src="{{ url_for('quick_verify.static', filename='quick-verify.js', v=6) }}"></script>
 </body></html>

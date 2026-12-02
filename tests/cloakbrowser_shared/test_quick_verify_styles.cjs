@@ -34,3 +34,9 @@ test('remote screen alone blocks native touch and image menus', () => {
   assert.match(css, /\.qv-screen img\s*\{[^}]*pointer-events:\s*none/s);
   assert.doesNotMatch(css, /(^|,)\s*(?:body|html|input)\s*\{[^}]*-webkit-touch-callout:\s*none/m);
 });
+
+test('test mode exposes a separate Telegram test notification action', () => {
+  assert.match(html, /\{% if test_mode %\}[\s\S]*id="qv-test-notification"[\s\S]*\{% endif %\}/);
+  assert.match(html, /testNotificationApi/);
+  assert.match(html, /quick-verify\.js', v=6/);
+});

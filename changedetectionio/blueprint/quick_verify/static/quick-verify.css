@@ -20,6 +20,9 @@ button:focus-visible, input:focus-visible, .qv-screen:focus-visible { outline: 2
 .qv-occupied p { margin: 0 0 9px; }
 .qv-inline { display: flex; gap: 8px; }
 .qv-test-banner { padding: 9px 12px; margin: 10px 0; border: 1px solid #b78c38; border-radius: 7px; background: #44361d; color: #f4d58c; font-size: 13px; }
+.qv-test-notification { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; margin-top: -5px; font-size: 12px; color: #b9c7d3; }
+.qv-test-notification button { padding: 7px 11px; border-color: #3975a6; background: #243e53; color: #e6f3ff; font-size: 13px; }
+.qv-test-notification button:disabled { opacity: .6; }
 .qv-hint, .qv-note { font-size: 12px; color: #92a1b0; margin: 0; }
 .qv-note { line-height: 1.5; }
 

@@ -207,6 +207,29 @@ screen.addEventListener('keydown',event=>{
   }
 });
 $('qv-send').addEventListener('click',()=>{const el=$('qv-text');if(!el.value)return;const value=el.value;action('text',{text:value}).then(()=>{if(el.value===value)el.value='';});});
+const testNotificationButton = $('qv-test-notification');
+if (testNotificationButton && cfg.testMode) {
+  testNotificationButton.addEventListener('click', async () => {
+    const status = $('qv-test-notification-status');
+    testNotificationButton.disabled = true;
+    status.textContent = '正在发送…';
+    try {
+      const response = await fetch(cfg.testNotificationApi, {
+        method: 'POST',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: {'X-CSRFToken': cfg.csrf, 'Accept': 'application/json'},
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
+      status.textContent = result.message || '测试消息已加入发送队列。';
+    } catch (error) {
+      status.textContent = error.message || '发送测试消息失败。';
+    } finally {
+      testNotificationButton.disabled = false;
+    }
+  });
+}
 $('qv-enter').addEventListener('click',()=>action('key',{key:'Enter'}));
 $('qv-reload').addEventListener('click',()=>action('refresh'));
 $('qv-back').addEventListener('click',()=>action('back'));

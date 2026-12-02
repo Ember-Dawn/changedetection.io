@@ -229,3 +229,13 @@ For future source changes, append a new entry with date (if known), specific pat
 - A script exception/20-second timeout fails the Watch check; the wrapper
   restores its original in-memory settings after each run.
 - Added dependency-free ordering/visibility checks; live Docker checks not run.
+
+## 2026-12-02 - Quick Verify Telegram test action
+
+- Add a test-only action to the authenticated Quick Verify test page. It queues a
+  marked sample message through the normal notification worker to this Watch's
+  effective Telegram destinations and includes the same Quick Verify link.
+- The endpoint requires login and CSRF, filters out non-Telegram destinations,
+  and does not set verification event tokens, mutate Watch health, or recheck.
+- Add queue and final-rendering contracts for the Telegram HTML anchor. Actual
+  delivery and link opening still require operator-side Telegram acceptance.

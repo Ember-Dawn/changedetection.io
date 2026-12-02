@@ -432,12 +432,17 @@ class NotificationService:
             logger.debug("Not queued, no queue defined. Just returning processed data")
             return n_object
 
-    def send_verification_state_notification(self, watch_uuid, kind, recovered=False, token=None):
-        """Alert through existing Apprise channels only when verification state changes."""
+    def send_verification_state_notification(self, watch_uuid, kind, recovered=False, token=None,
+                                             test=False):
+        """Queue a verification alert or a state-neutral Telegram test sample."""
         watch = self.datastore.data['watching'].get(watch_uuid)
         if not watch or watch.get('notification_muted') or not self.notification_q:
             return False
         urls = _check_cascading_vars(self.datastore, 'notification_urls', watch)
+        # The Quick Verify test action is deliberately Telegram-only: it tests the
+        # exact clickable HTML message without unexpectedly mailing/webhooking it.
+        if test:
+            urls = [url for url in urls if str(url).strip().lower().startswith('tgram://')]
         if not urls:
             return False
         from html import escape
@@ -447,10 +452,14 @@ class NotificationService:
         kind_label = {'Cloudflare verification': 'Cloudflare',
                       'Google verification': 'Google'}.get(str(kind), str(kind))
         headline = '✅ 人机验证已解除' if recovered else '⚠️ 需要人机验证'
-        all_telegram = all(str(url).startswith('tgram://') for url in urls)
+        if test:
+            headline = '🧪 测试：' + headline
+        all_telegram = all(str(url).lower().startswith('tgram://') for url in urls)
         if all_telegram:
             body = '<a href="{}">{}</a>\n验证类型：{}'.format(
                 escape(link, quote=True), escape(display_title), escape(kind_label))
+            if test:
+                body = '🧪 测试消息 · 不代表该监控当前遇到验证\n' + body
             if not recovered:
                 body += '\n<a href="{}">打开人工验证</a>'.format(verify_link)
             else:
@@ -470,13 +479,17 @@ class NotificationService:
             'watch_url': watch.get('url'),
             'watch_open_url': watch.open_link_override or watch.get('url'),
             'screenshot': None,
-            'verification_event_type': 'recovery' if recovered else 'attention',
-            'verification_event_reason': kind,
-            'verification_event_token': token,
+            'test_notification': bool(test),
         })
+        if not test:
+            message.update({
+                'verification_event_type': 'recovery' if recovered else 'attention',
+                'verification_event_reason': kind,
+                'verification_event_token': token,
+            })
         self.notification_q.put(message)
         logger.info('Queued shared browser verification {} for watch {}',
-                    'recovery' if recovered else 'attention', watch_uuid)
+                    'test' if test else 'recovery' if recovered else 'attention', watch_uuid)
         return True
 
     def send_content_changed_notification(self, watch_uuid):
