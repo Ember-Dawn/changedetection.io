@@ -4,6 +4,13 @@
 - Add WebUI session status and deliberate force-termination with non-bearer session identifier and CSRF; termination never triggers recheck.
 - Change verification failure/recovery notifications to Chinese; Telegram-only channels receive clickable product / Quick Verify links.
 
+## 2026-12-05 — CloakBrowser wrapper update
+
+- Pin `cloakbrowser` to `0.7.4`; retain `changedetection.io-cloak-browser==0.1.1` and the Dockerfile's Playwright `1.56.x` pin.
+- Update the current upstream compatibility notes. The existing shared launch does not pass the removed launch-time viewport option; Page viewport sizing remains through Playwright APIs.
+- The operator's installed Chromium binary was already `158.0.8127.36.1`; this wrapper update does not guarantee a different browser binary or resolve website verification.
+- Validation performed in this workspace: Python compile check, four Request-JS contract checks and 28 manual-browser/Quick-Verify Node tests passed. The full Linux-oriented Python suite could not run on this Windows host (`fcntl` is unavailable and the integration package is not installed here). Docker daemon was unavailable, so real image build/launch, Watch checks and manual browser acceptance remain pending on the operator deployment.
+
 ## 2026-11-05 — Live Browser V1 noVNC handshake and modal fix
 
 - Register `/manual-browser/live/ws` as an actual WebSocket route (`websocket=True`) to support Werkzeug/simple-websocket upgrade handling and address observed HTTP 400 responses.

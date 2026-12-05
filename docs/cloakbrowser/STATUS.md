@@ -6,6 +6,7 @@ This page tracks the **current repository implementation** and evidence supplied
 
 | Area | Implementation | Evidence / remaining limits |
 | --- | --- | --- |
+| CloakBrowser wrapper | Dependency pin updated to `0.7.4`; Chromium binary resolves independently | Source compatibility reviewed against local launch/viewport calls; real-container acceptance after rebuild is still required |
 | Shared CloakBrowser | BrowserManager-owned persistent Profile, bounded Page leases; Headless Watch checks | Independent Profile persistence demonstrated; full concurrency and crash recovery not exhaustively tested |
 | 截图操控 / Screenshot control | Authenticated manual Page with ordered Socket.IO input, JPEG frames and HTTP fallback; V6 Watch-only finish guard, compact toolbar and diagnostics | Existing UI tests; Cloudflare passage and all keyboard/IME cases not guaranteed |
 | CDP Screencast V5 | Optional experimental JPEG producer on the same Page, fallback to WebSocket JPEG | Real CloakBrowser 0.7.0 CDP frame/FPS acceptance still open |
