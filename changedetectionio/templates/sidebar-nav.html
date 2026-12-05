@@ -111,6 +111,14 @@
         </a>
     </li>
     <li class="action-sidebar-li">
+        <a href="{{ url_for('ui.recycle_bin_page') }}"
+           class="action-sidebar-item {% if ep.startswith('ui.recycle_bin') %}active{% endif %}"
+           title="{{ _('Recycle Bin') }}">
+            <i data-feather="trash-2" class="action-icon"></i>
+            <span class="action-label">{{ _('Recycle Bin') }}</span>
+        </a>
+    </li>
+    <li class="action-sidebar-li">
         <a href="{{ url_for('settings.notifications.apprise') }}"
            class="action-sidebar-item"
            title="{{ _('Notifications') }}">

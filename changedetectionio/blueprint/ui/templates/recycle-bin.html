@@ -1,0 +1,54 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="edit-form">
+  <div class="box-wrap inner">
+    <h1>{{ _('Recycle Bin') }}</h1>
+    <p>{{ _('Deleted Watches are kept here with their history and product alert state until restored or permanently deleted.') }}</p>
+
+    {% if watches %}
+    <form method="post" action="{{ url_for('ui.recycle_bin_empty') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="confirm_permanent" value="yes">
+      <button type="submit" class="pure-button button-error" data-requires-confirm
+              data-confirm-type="danger"
+              data-confirm-title="{{ _('Empty Recycle Bin?') }}"
+              data-confirm-message="{{ _('<p>This permanently deletes every Watch in the Recycle Bin and all of its history.</p><p>This action cannot be undone.</p>') }}"
+              data-confirm-button="{{ _('Permanently delete all') }}">{{ _('Empty Recycle Bin') }}</button>
+    </form>
+
+    <div class="table-responsive">
+      <table class="pure-table pure-table-bordered" style="width:100%; margin-top:1rem">
+        <thead><tr><th>{{ _('Watch') }}</th><th>{{ _('Last checked') }}</th><th>{{ _('Actions') }}</th></tr></thead>
+        <tbody>
+        {% for watch in watches %}
+          <tr>
+            <td><a href="{{ watch.get('url', '') }}" rel="noopener noreferrer">{{ watch.get('title') or watch.get('url') or watch.get('uuid') }}</a><br><small>{{ watch.get('uuid') }}</small></td>
+            <td>{{ watch.get('last_checked', 0)|format_timestamp_timeago }}</td>
+            <td>
+              <form method="post" action="{{ url_for('ui.recycle_bin_restore', uuid=watch.get('uuid')) }}" style="display:inline">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="pure-button">{{ _('Restore') }}</button>
+              </form>
+              <form method="post" action="{{ url_for('ui.recycle_bin_purge', uuid=watch.get('uuid')) }}" style="display:inline">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="confirm_permanent" value="yes">
+                <button type="submit" class="pure-button button-error" data-requires-confirm
+                        data-confirm-type="danger"
+                        data-confirm-title="{{ _('Permanently delete this Watch?') }}"
+                        data-confirm-message="{{ _('<p>This permanently deletes this Watch and all of its history.</p><p>This action cannot be undone.</p>') }}"
+                        data-confirm-button="{{ _('Permanently delete') }}">{{ _('Permanently delete') }}</button>
+              </form>
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      <p>{{ _('The Recycle Bin is empty.') }}</p>
+    {% endif %}
+  </div>
+</div>
+<script src="{{ url_for('static_content', group='js', filename='modal.js') }}"></script>
+{% endblock %}

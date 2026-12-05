@@ -224,7 +224,8 @@ def validate_openapi_request(operation_id):
     return decorator
 
 # Import all API resources
-from .Watch import Watch, WatchHistory, WatchSingleHistory, WatchHistoryDiff, CreateWatch, WatchFavicon
+from .Watch import (Watch, WatchHistory, WatchSingleHistory, WatchHistoryDiff, CreateWatch, WatchFavicon,
+                    WatchRecycleBin, RestoreTrashedWatch, PurgeTrashedWatch)
 from .Tags import Tags, Tag
 from .Import import Import
 from .SystemInfo import SystemInfo

@@ -11,6 +11,7 @@ from changedetectionio.blueprint.ui.notification import construct_blueprint as c
 from changedetectionio.blueprint.ui.views import construct_blueprint as construct_views_blueprint
 from changedetectionio.blueprint.ui.queue import construct_blueprint as construct_queue_blueprint
 from changedetectionio.blueprint.ui import diff, preview
+from changedetectionio.auth_decorator import login_optionally_required
 
 def _handle_operations(op, uuids, datastore, worker_pool, update_q, queuedWatchMetaData, watch_check_update, extra_data=None, emit_flash=True):
     """Apply a bulk operation to the given watch uuids.
@@ -26,10 +27,21 @@ def _handle_operations(op, uuids, datastore, worker_pool, update_q, queuedWatchM
     result_type = 'success'
 
     if op == 'delete':
+        moved = 0
+        failed = 0
         for uuid in uuids:
             if datastore.data['watching'].get(uuid):
-                datastore.delete(uuid)
-        result_message = gettext("{} watches deleted").format(len(uuids))
+                try:
+                    datastore.soft_delete(uuid)
+                    update_q.remove_uuid(uuid)
+                    moved += 1
+                except (OSError, KeyError) as e:
+                    logger.exception("Could not move Watch %s to the Recycle Bin", uuid)
+                    failed += 1
+        result_message = gettext("{} Watches moved to the Recycle Bin").format(moved)
+        if failed:
+            result_message += gettext(" ({} could not be moved)").format(failed)
+            result_type = 'error'
 
     elif op == 'pause':
         for uuid in uuids:
@@ -80,9 +92,10 @@ def _handle_operations(op, uuids, datastore, worker_pool, update_q, queuedWatchM
 
     elif (op == 'recheck'):
         for uuid in uuids:
-            if datastore.data['watching'].get(uuid):
-                # Recheck and require a full reprocessing
-                worker_pool.queue_item_async_safe(update_q, queuedWatchMetaData.PrioritizedItem(priority=1, item={'uuid': uuid}))
+            with datastore.watch_lifecycle_lock(uuid):
+                if datastore.data['watching'].get(uuid):
+                    # Recheck and require a full reprocessing
+                    worker_pool.queue_item_async_safe(update_q, queuedWatchMetaData.PrioritizedItem(priority=1, item={'uuid': uuid}))
         result_message = gettext("{} watches queued for rechecking").format(len(uuids))
 
     elif (op == 'clear-errors'):
@@ -154,7 +167,7 @@ def _handle_operations(op, uuids, datastore, worker_pool, update_q, queuedWatchM
                         datastore.data['watching'][uuid].commit()
         result_message = gettext("{} watches were tagged").format(len(uuids))
 
-    if uuids:
+    if uuids and op != 'delete':
         for uuid in uuids:
             watch_check_update.send(watch_uuid=uuid)
 
@@ -189,11 +202,54 @@ def construct_blueprint(datastore: ChangeDetectionStore, update_q, worker_pool, 
     preview_blueprint = preview.construct_blueprint(datastore)
     ui_blueprint.register_blueprint(preview_blueprint)
 
+    @ui_blueprint.route('/recycle-bin', methods=['GET'])
+    @login_optionally_required
+    def recycle_bin_page():
+        return render_template('recycle-bin.html', watches=datastore.list_trashed_watches())
+
+    @ui_blueprint.route('/recycle-bin/<uuid_str:uuid>/restore', methods=['POST'])
+    @login_optionally_required
+    def recycle_bin_restore(uuid):
+        try:
+            datastore.restore_watch(uuid)
+        except FileExistsError:
+            flash(gettext('Cannot restore this Watch because its UUID is already in use.'), 'error')
+        except (KeyError, OSError) as e:
+            flash(gettext('Could not restore Watch: {}').format(e), 'error')
+        else:
+            flash(gettext('Watch restored.'))
+        return redirect(url_for('ui.recycle_bin_page'))
+
+    @ui_blueprint.route('/recycle-bin/<uuid_str:uuid>/purge', methods=['POST'])
+    @login_optionally_required
+    def recycle_bin_purge(uuid):
+        if request.form.get('confirm_permanent') != 'yes':
+            flash(gettext('Explicit confirmation is required for permanent deletion.'), 'error')
+            return redirect(url_for('ui.recycle_bin_page'))
+        try:
+            datastore.purge_trashed_watch(uuid)
+        except (KeyError, OSError) as e:
+            flash(gettext('Could not permanently delete Watch: {}').format(e), 'error')
+        else:
+            flash(gettext('Watch permanently deleted.'))
+        return redirect(url_for('ui.recycle_bin_page'))
+
+    @ui_blueprint.route('/recycle-bin/empty', methods=['POST'])
+    @login_optionally_required
+    def recycle_bin_empty():
+        if request.form.get('confirm_permanent') != 'yes':
+            flash(gettext('Explicit confirmation is required to empty the Recycle Bin.'), 'error')
+            return redirect(url_for('ui.recycle_bin_page'))
+        try:
+            removed = datastore.empty_trash()
+        except OSError as e:
+            flash(gettext('Could not empty the Recycle Bin: {}').format(e), 'error')
+        else:
+            flash(gettext('Permanently deleted {} Watches.').format(removed))
+        return redirect(url_for('ui.recycle_bin_page'))
+
     queue_blueprint = construct_queue_blueprint(datastore, update_q)
     ui_blueprint.register_blueprint(queue_blueprint)
-
-    # Import the login decorator
-    from changedetectionio.auth_decorator import login_optionally_required
 
     @ui_blueprint.route("/clear_history/<uuid_str:uuid>", methods=['POST'])
     @login_optionally_required
@@ -292,8 +348,19 @@ def construct_blueprint(datastore: ChangeDetectionStore, update_q, worker_pool, 
             flash(gettext('The watch by UUID {} does not exist.').format(uuid), 'error')
             return redirect(url_for('watchlist.index'))
 
-        datastore.delete(uuid)
-        flash(gettext('Deleted.'))
+        if uuid == 'all':
+            # Retain this legacy test/cleanup operation as permanent deletion.
+            datastore.delete(uuid)
+            flash(gettext('Permanently deleted.'))
+        else:
+            try:
+                datastore.soft_delete(uuid)
+            except (OSError, KeyError) as e:
+                logger.exception("Could not move Watch %s to the Recycle Bin", uuid)
+                flash(gettext('Could not move Watch to the Recycle Bin: {}').format(e), 'error')
+            else:
+                update_q.remove_uuid(uuid)
+                flash(gettext('Moved to the Recycle Bin.'))
 
         return redirect(url_for('watchlist.index'))
 
@@ -326,11 +393,14 @@ def construct_blueprint(datastore: ChangeDetectionStore, update_q, worker_pool, 
 
         if uuid:
             # Single watch - check if already queued or running
-            if worker_pool.is_watch_running(uuid) or uuid in update_q.get_queued_uuids():
-                flash(gettext("Watch is already queued or being checked."))
-            else:
-                worker_pool.queue_item_async_safe(update_q, queuedWatchMetaData.PrioritizedItem(priority=1, item={'uuid': uuid}))
-                flash(gettext("Queued 1 watch for rechecking."))
+            with datastore.watch_lifecycle_lock(uuid):
+                if not datastore.data['watching'].get(uuid):
+                    flash(gettext("Watch not found."), 'error')
+                elif worker_pool.is_watch_running(uuid) or uuid in update_q.get_queued_uuids():
+                    flash(gettext("Watch is already queued or being checked."))
+                else:
+                    worker_pool.queue_item_async_safe(update_q, queuedWatchMetaData.PrioritizedItem(priority=1, item={'uuid': uuid}))
+                    flash(gettext("Queued 1 watch for rechecking."))
         else:
             # Multiple watches - operate on the SAME set the watch list is showing
             # (tag/processor/status/search) via the shared filter, skipping paused.
@@ -355,19 +425,30 @@ def construct_blueprint(datastore: ChangeDetectionStore, update_q, worker_pool, 
                         watches_to_queue_filtered.append(watch_uuid)
 
                 # Queue only the filtered watches
+                queued_count = 0
                 for watch_uuid in watches_to_queue_filtered:
-                    worker_pool.queue_item_async_safe(update_q, queuedWatchMetaData.PrioritizedItem(priority=1, item={'uuid': watch_uuid}))
+                    with datastore.watch_lifecycle_lock(watch_uuid):
+                        if (datastore.data['watching'].get(watch_uuid)
+                                and not worker_pool.is_watch_running(watch_uuid)
+                                and watch_uuid not in queued_uuids):
+                            queued = worker_pool.queue_item_async_safe(
+                                update_q,
+                                queuedWatchMetaData.PrioritizedItem(priority=1, item={'uuid': watch_uuid}),
+                            )
+                            if queued:
+                                queued_count += 1
+                                queued_uuids.add(watch_uuid)
 
                 # Provide feedback about skipped watches
-                skipped_count = len(watches_to_queue) - len(watches_to_queue_filtered)
+                skipped_count = len(watches_to_queue) - queued_count
                 if skipped_count > 0:
                     flash(gettext("Queued {count} watches for rechecking ({skipped_count} already queued or running).").format(
-                        count=len(watches_to_queue_filtered), skipped_count=skipped_count))
+                        count=queued_count, skipped_count=skipped_count))
                 else:
-                    if len(watches_to_queue_filtered) == 1:
+                    if queued_count == 1:
                         flash(gettext("Queued 1 watch for rechecking."))
                     else:
-                        flash(gettext("Queued {} watches for rechecking.").format(len(watches_to_queue_filtered)))
+                        flash(gettext("Queued {} watches for rechecking.").format(queued_count))
             else:
                 # 20+ watches - queue in background thread to avoid blocking HTTP response
                 # Capture queued/running state before background thread
@@ -381,11 +462,20 @@ def construct_blueprint(datastore: ChangeDetectionStore, update_q, worker_pool, 
                         skipped_count = 0
                         for watch_uuid in watches_to_queue:
                             # Check if already queued or running (state captured at start)
-                            if watch_uuid not in queued_uuids and watch_uuid not in running_uuids:
-                                worker_pool.queue_item_async_safe(update_q, queuedWatchMetaData.PrioritizedItem(priority=1, item={'uuid': watch_uuid}))
-                                queued_count += 1
-                            else:
+                            if watch_uuid in queued_uuids or watch_uuid in running_uuids:
                                 skipped_count += 1
+                                continue
+                            with datastore.watch_lifecycle_lock(watch_uuid):
+                                if (not datastore.data['watching'].get(watch_uuid)
+                                        or worker_pool.is_watch_running(watch_uuid)
+                                        or watch_uuid in queued_uuids):
+                                    skipped_count += 1
+                                    continue
+                                if worker_pool.queue_item_async_safe(update_q, queuedWatchMetaData.PrioritizedItem(priority=1, item={'uuid': watch_uuid})):
+                                    queued_count += 1
+                                    queued_uuids.add(watch_uuid)
+                                else:
+                                    skipped_count += 1
 
                         logger.info(f"Background queueing complete: {queued_count} watches queued, {skipped_count} skipped (already queued/running)")
                     except Exception as e:

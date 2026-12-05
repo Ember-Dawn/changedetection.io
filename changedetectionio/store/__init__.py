@@ -1,4 +1,5 @@
 import shutil
+import threading
 
 from changedetectionio.strtobool import strtobool
 
@@ -58,6 +59,8 @@ class ChangeDetectionStore(DatastoreUpdatesMixin, FileSavingDataStore):
     def __init__(self, datastore_path="/datastore", include_default_watches=True, version_tag="0.0.0"):
         # Initialize parent class
         super().__init__()
+        self._watch_lifecycle_locks = {}
+        self._watch_lifecycle_locks_guard = threading.Lock()
 
         # Should only be active for docker
         # logging.basicConfig(filename='/dev/stdout', level=logging.INFO)
@@ -456,6 +459,157 @@ class ChangeDetectionStore(DatastoreUpdatesMixin, FileSavingDataStore):
             shutil.rmtree(watch_dir)
             logger.info(f"Deleted watch directory: {watch_dir}")
 
+    @property
+    def trash_path(self):
+        """Reserved on-disk directory for soft-deleted Watches."""
+        return os.path.join(self.datastore_path, '.trash')
+
+    def watch_lifecycle_lock(self, uuid):
+        """Return the process-local lock serializing checks and lifecycle changes."""
+        with self._watch_lifecycle_locks_guard:
+            return self._watch_lifecycle_locks.setdefault(uuid, threading.RLock())
+
+    def _trashed_watch(self, uuid):
+        """Load one trashed Watch with its data_dir pointing into the trash tree."""
+        from .file_saving_datastore import load_watch_from_file
+
+        if not isinstance(uuid, str) or not _TAG_UUID_RE.fullmatch(uuid):
+            return None
+        watch_json = os.path.join(self.trash_path, uuid, 'watch.json')
+        if not os.path.isfile(watch_json):
+            return None
+        watch = load_watch_from_file(watch_json, uuid, self.rehydrate_entity)
+        if watch:
+            watch._datastore_path = self.trash_path
+            # Watch initialization reads history once. It was initially pointed at
+            # the active root, so refresh its cached index against the trash path.
+            watch._model__history_n = 0
+            watch._model__newest_history_key = None
+            watch.history
+        return watch
+
+    def soft_delete(self, uuid):
+        """Move an active Watch and all its persisted state into the recycle bin."""
+        if not isinstance(uuid, str) or not _TAG_UUID_RE.fullmatch(uuid):
+            raise KeyError(uuid)
+        with self.watch_lifecycle_lock(uuid):
+            with self.lock:
+                watch = self.__data['watching'].get(uuid)
+                if not watch:
+                    raise KeyError(uuid)
+            source = os.path.join(self.datastore_path, uuid)
+            if os.path.islink(self.trash_path):
+                raise OSError("Recycle Bin path must not be a symlink")
+            os.makedirs(self.trash_path, exist_ok=True)
+            destination = os.path.join(self.trash_path, uuid)
+            if os.path.exists(destination):
+                raise FileExistsError(f"A trashed Watch with UUID {uuid} already exists")
+            # Legacy/in-memory-only Watches may not yet have a per-Watch directory.
+            if not os.path.isfile(os.path.join(source, 'watch.json')):
+                watch.commit()
+            if not os.path.isfile(os.path.join(source, 'watch.json')):
+                raise OSError(f"Watch configuration was not persisted for {uuid}")
+
+            with self.lock:
+                if self.__data['watching'].get(uuid) is not watch:
+                    raise KeyError(uuid)
+                # Same-filesystem rename is atomic. Active memory changes only on success.
+                os.replace(source, destination)
+                del self.__data['watching'][uuid]
+
+            self._emit_watch_deleted(uuid)
+            return True
+
+    def list_trashed_watches(self):
+        """Return loaded Watch objects whose data_dir remains inside .trash."""
+        if not os.path.isdir(self.trash_path):
+            return []
+        watches = []
+        with os.scandir(self.trash_path) as entries:
+            for entry in sorted(entries, key=lambda item: item.name):
+                if not entry.is_dir(follow_symlinks=False):
+                    continue
+                try:
+                    watch = self._trashed_watch(entry.name)
+                    if watch:
+                        watches.append(watch)
+                except OSError:
+                    logger.exception("Could not read trashed Watch %s", entry.name)
+        return watches
+
+    def restore_watch(self, uuid):
+        """Restore a trashed Watch to active storage without changing its UUID/state."""
+        if not isinstance(uuid, str) or not _TAG_UUID_RE.fullmatch(uuid):
+            raise KeyError(uuid)
+        with self.watch_lifecycle_lock(uuid):
+            with self.lock:
+                if uuid in self.__data['watching']:
+                    raise FileExistsError(f"An active Watch with UUID {uuid} already exists")
+                source = os.path.join(self.trash_path, uuid)
+                destination = os.path.join(self.datastore_path, uuid)
+                if os.path.islink(self.trash_path) or os.path.islink(source):
+                    raise OSError("Recycle Bin entries must not be symlinks")
+                if not os.path.isfile(os.path.join(source, 'watch.json')):
+                    raise KeyError(uuid)
+                if os.path.lexists(destination):
+                    raise FileExistsError(f"A datastore entry with UUID {uuid} already exists")
+
+                watch = self._trashed_watch(uuid)
+                if not watch:
+                    raise OSError(f"Could not load trashed Watch {uuid}")
+                os.replace(source, destination)
+                try:
+                    watch._datastore_path = self.datastore_path
+                    self.__data['watching'][uuid] = watch
+                except Exception:
+                    watch._datastore_path = self.trash_path
+                    os.replace(destination, source)
+                    raise
+
+            self._emit_watch_restored(uuid)
+            return watch
+
+    def purge_trashed_watch(self, uuid):
+        """Permanently remove one Watch from the recycle bin."""
+        if not isinstance(uuid, str) or not _TAG_UUID_RE.fullmatch(uuid):
+            raise KeyError(uuid)
+        with self.watch_lifecycle_lock(uuid):
+            watch_dir = os.path.join(self.trash_path, uuid)
+            if os.path.islink(self.trash_path) or os.path.islink(watch_dir):
+                raise OSError("Recycle Bin entries must not be symlinks")
+            if not os.path.exists(watch_dir):
+                raise KeyError(uuid)
+            shutil.rmtree(watch_dir)
+        return True
+
+    def empty_trash(self):
+        """Permanently remove every Watch currently in the recycle bin."""
+        if os.path.islink(self.trash_path):
+            raise OSError("Recycle Bin path must not be a symlink")
+        if not os.path.isdir(self.trash_path):
+            return 0
+        with os.scandir(self.trash_path) as entries:
+            uuids = [entry.name for entry in entries
+                     if entry.is_dir(follow_symlinks=False)
+                     and _TAG_UUID_RE.fullmatch(entry.name)]
+        removed = 0
+        for uuid in uuids:
+            try:
+                self.purge_trashed_watch(uuid)
+                removed += 1
+            except FileNotFoundError:
+                continue
+        return removed
+
+    @staticmethod
+    def _emit_watch_deleted(uuid):
+        signal('watch_deleted').send(watch_uuid=uuid)
+
+    @staticmethod
+    def _emit_watch_restored(uuid):
+        signal('watch_check_update').send(watch_uuid=uuid)
+        signal('general_stats_update').send()
+
     # ============================================================================
     # Watch Management Methods
     # ============================================================================
@@ -619,43 +773,25 @@ class ChangeDetectionStore(DatastoreUpdatesMixin, FileSavingDataStore):
         Args:
             uuid: Watch UUID to delete, or 'all' to delete all watches
         """
-        with self.lock:
-            if uuid == 'all':
-                # Delete all watches - capture UUIDs first before modifying dict
-                all_uuids = list(self.__data['watching'].keys())
-
-                for watch_uuid in all_uuids:
-                    # Delete from storage using polymorphic method
-                    try:
-                        self._delete_watch(watch_uuid)
-                    except Exception as e:
-                        logger.error(f"Failed to delete watch {watch_uuid} from storage: {e}")
-
-                    # Send delete signal
-                    watch_delete_signal = signal('watch_deleted')
-                    if watch_delete_signal:
-                        watch_delete_signal.send(watch_uuid=watch_uuid)
-
-                # Clear the dict
-                self.__data['watching'] = {}
-
-                # Mainly used for testing to allow all items to flush before running next test
-                time.sleep(1)
-
-            else:
-                # Delete single watch from storage using polymorphic method
+        if uuid == 'all':
+            # Explicit test/cleanup operation: preserve its permanent-delete behavior.
+            for watch_uuid in list(self.__data['watching'].keys()):
                 try:
-                    self._delete_watch(uuid)
-                except Exception as e:
-                    logger.error(f"Failed to delete watch {uuid} from storage: {e}")
+                    self.delete(watch_uuid)
+                except (OSError, KeyError):
+                    logger.exception("Failed to permanently delete Watch %s", watch_uuid)
+            time.sleep(1)
+            return
 
-                # Remove from watching dict
-                del self.data['watching'][uuid]
-
-                # Send delete signal
-                watch_delete_signal = signal('watch_deleted')
-                if watch_delete_signal:
-                    watch_delete_signal.send(watch_uuid=uuid)
+        with self.watch_lifecycle_lock(uuid):
+            with self.lock:
+                if uuid not in self.__data['watching']:
+                    raise KeyError(uuid)
+                # Let filesystem errors propagate; active membership must not be
+                # removed when the persisted Watch could not be deleted.
+                self._delete_watch(uuid)
+                del self.__data['watching'][uuid]
+            self._emit_watch_deleted(uuid)
 
     # Clone a watch by UUID
     def clone(self, uuid):

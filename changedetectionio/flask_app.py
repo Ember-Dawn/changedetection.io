@@ -55,7 +55,10 @@ from changedetectionio.api import (
     WatchFavicon,
     WatchHistory,
     WatchHistoryDiff,
+    WatchRecycleBin,
     WatchSingleHistory,
+    RestoreTrashedWatch,
+    PurgeTrashedWatch,
 )
 from changedetectionio.api.Search import Search
 from changedetectionio.blueprint.menu_modes import MENU_SIDEBAR_ACTIONMODES, MENU_SIDEBAR_ACTIONMODES_DEFAULT
@@ -966,6 +969,22 @@ def changedetection_app(config=None, datastore_o=None):
     )
 
     watch_api.add_resource(
+        WatchRecycleBin,
+        '/api/v1/watch/recycle-bin',
+        resource_class_kwargs={'datastore': datastore},
+    )
+    watch_api.add_resource(
+        RestoreTrashedWatch,
+        '/api/v1/watch/<uuid_str:uuid>/restore',
+        resource_class_kwargs={'datastore': datastore},
+    )
+    watch_api.add_resource(
+        PurgeTrashedWatch,
+        '/api/v1/watch/<uuid_str:uuid>/trash',
+        resource_class_kwargs={'datastore': datastore},
+    )
+
+    watch_api.add_resource(
         Watch,
         '/api/v1/watch/<uuid_str:uuid>',
         resource_class_kwargs={'datastore': datastore, 'update_q': update_q},
@@ -1625,9 +1644,20 @@ def notification_runner(worker_id=0):
             else:
                 now = datetime.now()
                 sent_obj = None
+                notification_lifecycle_lock = None
+                if n_object.get('uuid'):
+                    notification_lifecycle_lock = datastore.watch_lifecycle_lock(n_object['uuid'])
+                    notification_lifecycle_lock.acquire()
 
                 try:
                     from changedetectionio.notification.handler import process_notification
+
+                    # A notification already dequeued when a Watch is deleted is
+                    # discarded unless it acquired the lifecycle lock first. This
+                    # prevents queued alerts from being sent after trash/purge.
+                    if n_object.get('uuid') and n_object['uuid'] not in datastore.data['watching']:
+                        logger.info('Skipping notification for deleted Watch {}', n_object['uuid'])
+                        continue
 
                     # Fallback to system config if not set
                     if not n_object.get('notification_body') and datastore.data['settings'][
@@ -1698,6 +1728,10 @@ def notification_runner(worker_id=0):
                         app.config['watch_check_update_SIGNAL'].send(
                             app_context=app, watch_uuid=n_object.get('uuid')
                         )
+
+                finally:
+                    if notification_lifecycle_lock:
+                        notification_lifecycle_lock.release()
 
                 # Process notifications
                 notification_debug_log += [
@@ -1887,11 +1921,17 @@ def ticker_thread_check_time_launch_checks():
                     # Use Epoch time as priority, so we get a "sorted" PriorityQueue, but we can still push a priority 1 into it.
                     priority = int(time.time())
 
-                    # Into the queue with you
-                    queued_successfully = worker_pool.queue_item_async_safe(
-                        update_q,
-                        queuedWatchMetaData.PrioritizedItem(priority=priority, item={'uuid': uuid}),
-                    )
+                    # Coordinate queue admission with soft-delete. The scheduler's
+                    # earlier watch list is only a snapshot and may become stale.
+                    with datastore.watch_lifecycle_lock(uuid):
+                        if datastore.data['watching'].get(uuid) is not watch:
+                            continue
+                        if uuid in running_uuids or uuid in queued_uuids:
+                            continue
+                        queued_successfully = worker_pool.queue_item_async_safe(
+                            update_q,
+                            queuedWatchMetaData.PrioritizedItem(priority=priority, item={'uuid': uuid}),
+                        )
                     if queued_successfully:
                         logger.debug(
                             f"> Queued watch UUID {uuid} "

@@ -620,9 +620,9 @@ Math: {{ 1 + 1 }}") }}
                        data-method="POST"
                        data-requires-confirm
                        data-confirm-type="danger"
-                       data-confirm-title="{{ _('Delete Watch?') }}"
-                       data-confirm-message="<p>{{ _('Are you sure you want to delete the watch for:') }}</p><p><strong>{{ watch.get('url', 'this watch') }}</strong></p><p>{{ _('This action cannot be undone.') }}</p>"
-                       data-confirm-button="{{ _('Delete') }}">{{ _('Delete') }}</a>
+                       data-confirm-title="{{ _('Move Watch to Recycle Bin?') }}"
+                       data-confirm-message="<p>{{ _('Move this Watch to the Recycle Bin?') }}</p><p><strong>{{ watch.get('url', 'this watch') }}</strong></p><p>{{ _('You can restore it later.') }}</p>"
+                       data-confirm-button="{{ _('Move to Recycle Bin') }}">{{ _('Delete') }}</a>
                     {% if watch.history_n %}<a href="{{url_for('ui.clear_watch_history', uuid=uuid)}}"
                        class="pure-button button-error"
                        data-method="POST"

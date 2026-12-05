@@ -11,6 +11,14 @@
 - The operator's installed Chromium binary was already `158.0.8127.36.1`; this wrapper update does not guarantee a different browser binary or resolve website verification.
 - Validation performed in this workspace: Python compile check, four Request-JS contract checks and 28 manual-browser/Quick-Verify Node tests passed. The full Linux-oriented Python suite could not run on this Windows host (`fcntl` is unavailable and the integration package is not installed here). Docker daemon was unavailable, so real image build/launch, Watch checks and manual browser acceptance remain pending on the operator deployment.
 
+## 2026-12-05 — Watch Recycle Bin
+
+- WebUI single and bulk deletion now move Watch directories into `{datastore}/.trash/`; trashed Watches are excluded from active Watch loading and scheduling.
+- Add restore, single permanent purge and empty-bin flows with CSRF-protected WebUI POST routes and accessible confirmation dialogs for destructive purge actions.
+- Add authenticated API list, restore and confirmed purge operations. Preserve `DELETE /api/v1/watch/{uuid}` as permanent deletion for existing clients, and retain `delete('all')` for permanent test cleanup.
+- Serialize Watch checks, notifications and lifecycle changes with per-Watch locks; remove queued checks on WebUI trashing and avoid stale Watch commits recreating active directories.
+- Validation evidence and any remaining limitations are recorded in the execution plan; Docker/browser acceptance requires the operator deployment.
+
 ## 2026-11-05 — Live Browser V1 noVNC handshake and modal fix
 
 - Register `/manual-browser/live/ws` as an actual WebSocket route (`websocket=True`) to support Werkzeug/simple-websocket upgrade handling and address observed HTTP 400 responses.

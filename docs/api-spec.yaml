@@ -278,6 +278,40 @@ components:
         Enter your API key in the "Authorize" button above to automatically populate all code examples.
 
   schemas:
+    RecycleBinConfirmation:
+      type: object
+      additionalProperties: false
+      required: [confirm]
+      properties:
+        confirm:
+          type: boolean
+          const: true
+          description: Must be true to acknowledge permanent deletion.
+    RecycleBinWatchSummary:
+      type: object
+      required: [uuid, url]
+      properties:
+        uuid:
+          type: string
+          format: uuid
+        url:
+          type: string
+        title:
+          type: [string, 'null']
+        processor:
+          type: string
+        date_created:
+          type: [integer, 'null']
+        last_checked:
+          type: integer
+    RecycleBinResponse:
+      type: object
+      required: [watches]
+      properties:
+        watches:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecycleBinWatchSummary'
     WatchBase:
       type: object
       properties:
@@ -1119,6 +1153,94 @@ paths:
               schema:
                 type: string
 
+  /watch/recycle-bin:
+    get:
+      operationId: listTrashedWatches
+      tags: [Watch Management]
+      summary: List Watches in the Recycle Bin
+      description: Return soft-deleted Watches. Their UUID, history, and product alert state are retained.
+      responses:
+        '200':
+          description: Trashed Watch summaries
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecycleBinResponse'
+    delete:
+      operationId: emptyRecycleBin
+      tags: [Watch Management]
+      summary: Permanently empty the Recycle Bin
+      description: Requires explicit confirmation. This permanently deletes all trashed Watch data and history.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecycleBinConfirmation'
+      responses:
+        '200':
+          description: Recycle Bin emptied
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deleted]
+                properties:
+                  deleted:
+                    type: integer
+        '400':
+          description: Explicit confirmation is required
+
+  /watch/{uuid}/restore:
+    post:
+      operationId: restoreTrashedWatch
+      tags: [Watch Management]
+      summary: Restore a Watch from the Recycle Bin
+      description: Restores the original UUID, configuration, history, snapshots, and product alert state. Returns 409 if the UUID or datastore path is occupied.
+      parameters:
+        - name: uuid
+          in: path
+          required: true
+          description: Trashed Watch UUID
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Watch restored
+        '404':
+          description: Trashed Watch not found
+        '409':
+          description: UUID or datastore path collision
+
+  /watch/{uuid}/trash:
+    delete:
+      operationId: purgeTrashedWatch
+      tags: [Watch Management]
+      summary: Permanently delete one trashed Watch
+      description: Requires explicit confirmation. Permanently deletes the Watch and all retained history.
+      parameters:
+        - name: uuid
+          in: path
+          required: true
+          description: Trashed Watch UUID
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecycleBinConfirmation'
+      responses:
+        '200':
+          description: Trashed Watch permanently deleted
+        '400':
+          description: Explicit confirmation is required
+        '404':
+          description: Trashed Watch not found
+
   /watch/{uuid}:
     get:
       operationId: getWatch
@@ -1244,7 +1366,10 @@ paths:
       operationId: deleteWatch
       tags: [Watch Management]
       summary: Delete watch
-      description: Delete a web page change monitor (watch) and all related history
+      description: |-
+        Permanently delete a web page change monitor (watch) and all related history. This endpoint
+        retains its legacy permanent-delete behavior; use the Recycle Bin endpoints to list, restore,
+        or purge Watches soft-deleted through the WebUI.
       x-code-samples:
         - lang: 'curl'
           source: |
@@ -1267,13 +1392,8 @@ paths:
             type: string
             format: uuid
       responses:
-        '200':
+        '204':
           description: Web page change monitor (watch) deleted successfully
-          content:
-            text/plain:
-              schema:
-                type: string
-                example: "OK"
 
   /watch/{uuid}/history:
     get:

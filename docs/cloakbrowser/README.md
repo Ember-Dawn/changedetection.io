@@ -32,6 +32,7 @@ The repository root [`AGENTS.md`](../../AGENTS.md) is the recommended starting p
 - Shared scheduled watches attempt to detect known Google/Cloudflare verification pages **before** normal extraction, keep the last good content, and can notify via configured Apprise channels on first detection and later recovery. Detection and successful Telegram delivery are not guaranteed.
 - Ordinary network and product-rule operational faults use Watch Health, not the older standalone product-rule alert notifier. Confirmed fault/recovery notices use Chinese Telegram HTML where all destinations are Telegram. Quick Verify is a separate authenticated mobile/desktop UI for human verification; see the dedicated docs.
 - Bulk Watch actions intentionally use the classic original modal and Socket.IO handler after rollback; see OPERATIONS for Clear History caveats. This documentation/style cleanup does not change that path.
+- The current file-backed datastore moves WebUI-deleted Watches into `{datastore}/.trash/`; trashed Watches stay out of active scheduling and can be restored with their UUID, history, and product state. No Redis/SQL trash backend is defined. WebUI permanent purge requires confirmation. The legacy `DELETE /api/v1/watch/{uuid}` remains permanent; Recycle Bin API operations are documented in `docs/api-spec.yaml`.
 
 ## Minimal deployment
 

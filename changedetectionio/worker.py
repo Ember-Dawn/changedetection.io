@@ -129,6 +129,7 @@ async def async_update_worker(worker_id, q, notification_q, app, datastore, exec
         update_handler = None
         watch = None
         processing_exception = None  # Reset at start of each iteration to prevent state bleeding
+        watch_lifecycle_lock = None
 
         try:
             # Efficient blocking via run_in_executor (no polling overhead!)
@@ -176,6 +177,12 @@ async def async_update_worker(worker_id, q, notification_q, app, datastore, exec
                 deferred_item = PrioritizedItem(priority=deferred_priority, item=queued_item_data.item)
                 worker_pool.queue_item_async_safe(q, deferred_item, silent=True)
                 continue
+
+            # Serialize the whole check and cleanup lifetime with Watch lifecycle
+            # changes. A deletion that wins the lock removes the Watch before this
+            # job can read it; an active check completes before its files are moved.
+            watch_lifecycle_lock = datastore.watch_lifecycle_lock(uuid)
+            watch_lifecycle_lock.acquire()
 
         except asyncio.TimeoutError:
             # No jobs available - check if we should restart based on time while idle
@@ -910,8 +917,13 @@ async def async_update_worker(worker_id, q, notification_q, app, datastore, exec
                         watch_check_update = signal('watch_check_update')
                         watch_check_update.send(watch_uuid=watch['uuid'])
 
-            # Release admission after all cleanup/finalization, even on failure.
-            live_browser_gate.end_job()
+            # Release both lifecycle guards even if one cleanup path fails.
+            try:
+                live_browser_gate.end_job()
+            finally:
+                if watch_lifecycle_lock:
+                    watch_lifecycle_lock.release()
+                    watch_lifecycle_lock = None
             del (uuid)
 
             # Brief pause before continuing to avoid tight error loops (only on error)

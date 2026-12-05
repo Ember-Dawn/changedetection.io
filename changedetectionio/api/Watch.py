@@ -135,7 +135,10 @@ class Watch(Resource):
             watch = dict(watch_obj)
 
         if request.args.get('recheck'):
-            worker_pool.queue_item_async_safe(self.update_q, queuedWatchMetaData.PrioritizedItem(priority=1, item={'uuid': uuid}))
+            with self.datastore.watch_lifecycle_lock(uuid):
+                if uuid not in self.datastore.data['watching']:
+                    abort(404, message='No watch exists with the UUID of {}'.format(uuid))
+                worker_pool.queue_item_async_safe(self.update_q, queuedWatchMetaData.PrioritizedItem(priority=1, item={'uuid': uuid}))
             return "OK", 200
         if request.args.get('paused', '') == 'paused':
             watch_obj.pause()
@@ -195,6 +198,7 @@ class Watch(Resource):
             abort(400, message='No watch exists with the UUID of {}'.format(uuid))
 
         self.datastore.delete(uuid)
+        self.update_q.remove_uuid(uuid)
         return 'OK', 204
 
     @auth.check_token
@@ -667,15 +671,22 @@ class CreateWatch(Resource):
                 ]
 
                 # Queue only the filtered watches
+                queued_count = 0
                 for uuid in watches_to_queue_filtered:
-                    worker_pool.queue_item_async_safe(self.update_q, queuedWatchMetaData.PrioritizedItem(priority=1, item={'uuid': uuid}))
+                    with self.datastore.watch_lifecycle_lock(uuid):
+                        if (self.datastore.data['watching'].get(uuid)
+                                and not worker_pool.is_watch_running(uuid)
+                                and uuid not in queued_uuids):
+                            if worker_pool.queue_item_async_safe(self.update_q, queuedWatchMetaData.PrioritizedItem(priority=1, item={'uuid': uuid})):
+                                queued_count += 1
+                                queued_uuids.add(uuid)
 
                 # Provide feedback about skipped watches
-                skipped_count = len(watches_to_queue) - len(watches_to_queue_filtered)
+                skipped_count = len(watches_to_queue) - queued_count
                 if skipped_count > 0:
-                    return {'status': f'OK, queued {len(watches_to_queue_filtered)} watches for rechecking ({skipped_count} already queued or running)'}, 200
+                    return {'status': f'OK, queued {queued_count} watches for rechecking ({skipped_count} already queued or running)'}, 200
                 else:
-                    return {'status': f'OK, queued {len(watches_to_queue_filtered)} watches for rechecking'}, 200
+                    return {'status': f'OK, queued {queued_count} watches for rechecking'}, 200
             else:
                 # 20+ watches - queue in background thread to avoid blocking API response
                 # Capture queued/running state before background thread
@@ -689,11 +700,20 @@ class CreateWatch(Resource):
                         skipped_count = 0
                         for uuid in watches_to_queue:
                             # Check if already queued or running (state captured at start)
-                            if uuid not in queued_uuids and uuid not in running_uuids:
-                                worker_pool.queue_item_async_safe(self.update_q, queuedWatchMetaData.PrioritizedItem(priority=1, item={'uuid': uuid}))
-                                queued_count += 1
-                            else:
+                            if uuid in queued_uuids or uuid in running_uuids:
                                 skipped_count += 1
+                                continue
+                            with self.datastore.watch_lifecycle_lock(uuid):
+                                if (not self.datastore.data['watching'].get(uuid)
+                                        or worker_pool.is_watch_running(uuid)
+                                        or uuid in queued_uuids):
+                                    skipped_count += 1
+                                    continue
+                                if worker_pool.queue_item_async_safe(self.update_q, queuedWatchMetaData.PrioritizedItem(priority=1, item={'uuid': uuid})):
+                                    queued_count += 1
+                                    queued_uuids.add(uuid)
+                                else:
+                                    skipped_count += 1
 
                         logger.info(f"Background queueing complete: {queued_count} watches queued, {skipped_count} skipped (already queued/running)")
                     except Exception as e:
@@ -706,3 +726,64 @@ class CreateWatch(Resource):
                 return {'status': f'OK, queueing {len(watches_to_queue)} watches in background'}, 202
 
         return list, 200
+
+
+class WatchRecycleBin(Resource):
+    def __init__(self, **kwargs):
+        self.datastore = kwargs['datastore']
+
+    @auth.check_token
+    def get(self):
+        watches = self.datastore.list_trashed_watches()
+        return {
+            'watches': [
+                {
+                    'uuid': watch.get('uuid'),
+                    'url': watch.get('url'),
+                    'title': watch.get('title'),
+                    'processor': watch.get('processor'),
+                    'date_created': watch.get('date_created'),
+                    'last_checked': watch.get('last_checked'),
+                }
+                for watch in watches
+            ]
+        }, 200
+
+    @auth.check_token
+    @validate_openapi_request('emptyRecycleBin')
+    def delete(self):
+        if not (request.get_json(silent=True) or {}).get('confirm'):
+            return {'message': 'Set confirm=true to permanently empty the Recycle Bin.'}, 400
+        return {'deleted': self.datastore.empty_trash()}, 200
+
+
+class RestoreTrashedWatch(Resource):
+    def __init__(self, **kwargs):
+        self.datastore = kwargs['datastore']
+
+    @auth.check_token
+    @validate_openapi_request('restoreTrashedWatch')
+    def post(self, uuid):
+        try:
+            self.datastore.restore_watch(uuid)
+        except KeyError:
+            return {'message': f'No trashed Watch exists with UUID {uuid}.'}, 404
+        except FileExistsError as e:
+            return {'message': str(e)}, 409
+        return {'uuid': uuid, 'restored': True}, 200
+
+
+class PurgeTrashedWatch(Resource):
+    def __init__(self, **kwargs):
+        self.datastore = kwargs['datastore']
+
+    @auth.check_token
+    @validate_openapi_request('purgeTrashedWatch')
+    def delete(self, uuid):
+        if not (request.get_json(silent=True) or {}).get('confirm'):
+            return {'message': 'Set confirm=true to permanently delete this Watch.'}, 400
+        try:
+            self.datastore.purge_trashed_watch(uuid)
+        except KeyError:
+            return {'message': f'No trashed Watch exists with UUID {uuid}.'}, 404
+        return {'uuid': uuid, 'deleted': True}, 200

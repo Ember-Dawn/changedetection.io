@@ -48,6 +48,8 @@ class RecheckPriorityQueue:
             # Priority storage - thread-safe
             self._priority_items = []
             self._lock = threading.RLock()
+            # Keep marker consumption and heap removal atomic with UUID filtering.
+            self._get_lock = threading.Lock()
 
             # No event signaling needed - pure polling approach
             # Workers check queue every 50ms (latency acceptable: 0-500ms)
@@ -114,15 +116,18 @@ class RecheckPriorityQueue:
         logger.trace(f"RecheckQueue.get() called, block={block}, timeout={timeout}")
         import queue as queue_module
         try:
-            # Wait for notification (this doesn't return the actual item, just signals availability)
-            self._notification_queue.get(block=block, timeout=timeout)
+            # The marker queue only wakes consumers; serialize marker + heap removal
+            # with remove_uuid() so a concurrent trash operation cannot strand a
+            # consumer between these two structures.
+            with self._get_lock:
+                self._notification_queue.get(block=block, timeout=timeout)
 
-            # Get highest priority item
-            with self._lock:
-                if not self._priority_items:
-                    logger.critical(f"CRITICAL: Queue notification received but no priority items available")
-                    raise Exception("Priority queue inconsistency")
-                item = heapq.heappop(self._priority_items)
+                # Get highest priority item
+                with self._lock:
+                    if not self._priority_items:
+                        logger.critical("CRITICAL: Queue notification received but no priority items available")
+                        raise Exception("Priority queue inconsistency")
+                    item = heapq.heappop(self._priority_items)
 
             # Signal emission after successful retrieval - log but don't lose the item
             # Item is already retrieved, so signal failure shouldn't affect queue state
@@ -258,6 +263,36 @@ class RecheckPriorityQueue:
         except Exception as e:
             logger.critical(f"CRITICAL: Failed to clear queue: {str(e)}")
             return False
+
+    def remove_uuid(self, watch_uuid: str) -> int:
+        """Remove queued checks for a Watch and keep wake-up markers in sync."""
+        removed = 0
+        try:
+            with self._get_lock:
+                with self._lock:
+                    retained = []
+                    for item in self._priority_items:
+                        item_uuid = item.item.get('uuid') if hasattr(item, 'item') and isinstance(item.item, dict) else None
+                        if item_uuid == watch_uuid:
+                            removed += 1
+                        else:
+                            retained.append(item)
+                    self._priority_items = retained
+                    heapq.heapify(self._priority_items)
+
+                    # One wake-up marker accompanies each heap item. The get lock
+                    # guarantees no consumer has already separated the two queues.
+                    for _ in range(removed):
+                        try:
+                            self._notification_queue.get_nowait()
+                        except queue.Empty:
+                            break
+            if removed:
+                self.queue_length_signal.send(length=self.qsize())
+            return removed
+        except Exception as e:
+            logger.error("Could not remove queued checks for %s: %s", watch_uuid, e)
+            return 0
 
     def close(self):
         """Close the queue"""

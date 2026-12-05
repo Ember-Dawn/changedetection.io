@@ -668,6 +668,15 @@ class watch_base(dict):
             logger.error(f"Cannot commit {entity_type} without UUID")
             return
 
+        # A stale UI/API reference can outlive a deletion. Do not let that object
+        # recreate its active {uuid}/ directory after it has been moved to trash.
+        from .Watch import model as WatchModel
+        if (isinstance(self, WatchModel)
+                and isinstance(self._datastore, dict)
+                and uuid not in self._datastore.get('watching', {})):
+            logger.debug("Skipping commit for inactive Watch %s", uuid)
+            return
+
         # Get data from subclass (may filter keys)
         try:
             data_dict = self._get_commit_data()
