@@ -1,3 +1,9 @@
+## 2026-12-05 — Telegram Rich table authoring guidance
+
+- Document native Rich table styling flags (`is_bordered`, `is_striped`, `is_compact`), header-cell marking and per-cell alignment.
+- Add guardrails for complete Jinja Rich templates that index current/previous snapshot fields, including synthetic validation values and period-aware deltas.
+- Clarify that the local Preview approximates Rich table appearance and that Telegram-client delivery is required to verify borders, striping and compact spacing.
+
 ## 2026-11-10 — Every-check price history
 
 - Store one JSONL observation for each completed Restock & Price logical check, independent of change snapshots and business alerts. Include repeated prices, explicit null prices and operational failures; no backfill or datastore reset.

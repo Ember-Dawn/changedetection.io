@@ -95,6 +95,12 @@ Product presentation comes from `processors/restock_diff/__init__.py` tokens, no
 
 Notification Preview is a read-only Jinja2 preview with collapsible Rendered/Raw tabs. Rendered uses allowlisted DOM nodes for HTML and conservative format-specific Markdown/Telegram/Rich presentation; Raw displays rendered source, not the final Apprise wire payload. Never put untrusted Watch content into `innerHTML`, and never let Preview send or commit anything. Keep stale-result and concurrent-request protection; Telegram appearance is approximate.
 
+### CloakBrowser upgrades and Telegram Rich tables (2026-12)
+
+- Before changing CloakBrowser pins, distinguish the Python wrapper from its separately resolved Chromium binary. Record `python -m cloakbrowser info`, inspect the official wrapper changelog and this fork's exact launch adapter/API callers, and verify Playwright compatibility. A newer wrapper does not imply a newer binary or fix a site's verification challenge. Keep launch-time viewport arguments out of the adapter unless supported by the pinned wrapper; use the existing post-launch Page sizing path. Any dependency change baked into the image requires build and container recreation; hand off the exact commands from Safe edit workflow.
+- For Telegram Rich tables, use the native `{"type":"table","cells":[...]}` block. Set `is_bordered`, `is_striped` and `is_compact` explicitly when the intended layout needs borders, alternating rows and tight spacing. Mark header cells with `is_header`; set `align` on every cell when all columns must align left. Do not substitute HTML tables or text-based visual imitations.
+- Jinja Rich bodies that index snapshot fields must define their parsed snapshot variables and helper macros in the same complete Body template. Guard the expected field count because validation/preview may use synthetic placeholder values rather than real snapshots. Use `tojson` for values inserted into JSON. When calculating deltas, compare matching current/previous field positions and suppress recent-period deltas if the period's start year changed. See `docs/product-extraction/NOTIFICATION_TEMPLATES.md` and `docs/cloakbrowser/UPSTREAM.md`.
+
 ## Telegram notification formats (2026-11)
 
 The Notification template library saves the message format with each template. Applying a preset copies title, body, and format to the existing fields; it does not save the Watch by itself. Telegram-specific formats are `telegram_html`, `telegram_markdownv2`, and `telegram_rich`; they require `tgram://` destinations. Rich JSON messages are validated and written to mode-0600 temporary files used by Apprise's `template` URL option, then removed in a `finally` block. Do not expose arbitrary server file paths or send JSON blocks as a regular HTML/text notification. Product presets use conditional price/stock rows. Plain Text shows inline details and URL. HTML includes a linked title and offers compact and all-details options; its internal title renders empty to avoid duplication. Rich uses a linked size-5 Watch heading without cart icon or separate View product row, and a native `details` block. Confirm actual Apprise and mobile Telegram compatibility before describing Rich support as production-verified.
@@ -187,3 +193,10 @@ Quick Verify keeps a single shared template across real/test modes. The latter h
 - Bulk Watch operations have been restored to the original behavior from `changedetection.io(8).zip`. Do not assume operation IDs, modal progress tracking, or a Watch history-maintenance reservation are enabled.
 - The separate Clear Queue confirmation wiring fix is retained.
 - Test the unchanged health lifecycle with `python -m unittest discover -s tests/cloakbrowser_shared -p 'test_watch_health_delivery_contract.py'`.
+
+
+<!-- dev-workflow:begin -->
+## Planning and execution workflow
+
+When the user selects the planning role or asks to prepare a development plan, use `.agents/skills/dev-plan/SKILL.md`. When the user selects the execution role or asks to execute a plan, use `.agents/skills/dev-execute/SKILL.md`. Explicit role selection persists in the current session until changed by the user. In a planning session, confirmation authorizes saving a plan, not implementing it. In an execution session, reread the selected plan before each new task or resumption. Keep numbered plans in `.plans/`. Ordinary direct development remains available outside these roles. Existing project constraints still apply.
+<!-- dev-workflow:end -->
