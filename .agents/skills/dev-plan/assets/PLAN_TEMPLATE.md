@@ -17,8 +17,11 @@ Status: Ready
 
 ## Validation
 
-- Test commands or manual checks and observable acceptance criteria.
+- Required lightweight checks applicable to the changes.
+- Suggested manual functional checks for the user (not completion gates).
 
 ## Execution Result
 
-Pending.
+- Implementation: Pending.
+- Lightweight checks: Pending (record passed, failed or skipped with reasons).
+- Unverified items: Pending.
